@@ -279,12 +279,12 @@ export default function Footer({ categories, settings, workingHours }: { categor
               <p className="text-xs text-white/35">
                 Design & Developed by{" "}
                 <a
-                  href="https://digantix.com"
+                  href="https://zeroblynk.com"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-white/50 hover:text-white/80 transition-colors duration-150"
                 >
-                  Digantix
+                  ZeroBlynk
                 </a>
               </p>
             </div>
