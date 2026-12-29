@@ -2,7 +2,8 @@ import Link from "next/link";
 import Wrapper from "@/components/layout/Wrapper";
 
 export const metadata = {
-  title: "Politika privatnosti — Neša Komerc Keramika",
+  title: "Politika privatnosti",
+  alternates: { canonical: "/politika-privatnosti" },
   description: "Politika privatnosti Neša Komerc Keramika — kako prikupljamo, čuvamo i koristimo vaše lične podatke.",
 };
 
@@ -97,7 +98,7 @@ export default function PolitikaPrivatnostiPage() {
                 <li><strong className="text-zinc-800">Prigovorite</strong> — usprotivite se obradi zasnovanoj na legitimnom interesu.</li>
                 <li><strong className="text-zinc-800">Povučete pristanak</strong> — odjava od newslettera u svakom trenutku.</li>
               </ul>
-              <p className="mt-3">Za ostvarivanje prava pišite nam na: <a href="mailto:office@nesakomerckeramika.rs" className="text-zinc-950 underline">office@nesakomerckeramika.rs</a></p>
+              <p className="mt-3">Za ostvarivanje prava pišite nam na: <a href="mailto:sales@nesa-komerc.com" className="text-zinc-950 underline">sales@nesa-komerc.com</a></p>
             </section>
 
             <section>
@@ -119,7 +120,7 @@ export default function PolitikaPrivatnostiPage() {
               <h2 className="text-base font-bold text-zinc-950 mb-3">11. Kontakt</h2>
               <p className="mb-1"><strong className="text-zinc-800">Neša Komerc Keramika d.o.o.</strong></p>
               <p>Miloše Savića BB, Svilajnac, Srbija</p>
-              <p>E-mail: <a href="mailto:office@nesakomerckeramika.rs" className="text-zinc-950 underline">office@nesakomerckeramika.rs</a></p>
+              <p>E-mail: <a href="mailto:sales@nesa-komerc.com" className="text-zinc-950 underline">sales@nesa-komerc.com</a></p>
               <p>Telefon: <a href="tel:+381638815111" className="text-zinc-950 underline">+381 63 881 51 11</a></p>
             </section>
 

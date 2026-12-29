@@ -5,8 +5,7 @@ import Link from "next/link";
 import { Heart, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { getSavedProducts, removeFromWishlist, type SavedProduct } from "@/lib/wishlist";
-import { formatPrice } from "@/lib/utils";
+import { getSavedProducts, removeFromWishlist, savedCard, type SavedProduct } from "@/lib/wishlist";
 import ProductCard from "@/components/ui/ProductCard";
 import Wrapper from "@/components/layout/Wrapper";
 
@@ -65,7 +64,7 @@ export default function SacuvanoPage() {
       <Wrapper>
         <div className="py-10">
           {fetching ? (
-            <div className="grid grid-cols-4 max-[1329px]:grid-cols-3 max-[639px]:grid-cols-2 max-[479px]:grid-cols-1 gap-5">
+            <div className="grid grid-cols-4 max-[1329px]:grid-cols-3 max-[639px]:grid-cols-2 gap-5 max-[639px]:gap-3">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="rounded-2xl bg-zinc-100 animate-pulse h-80" />
               ))}
@@ -88,24 +87,12 @@ export default function SacuvanoPage() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-4 max-[1329px]:grid-cols-3 max-[639px]:grid-cols-2 max-[479px]:grid-cols-1 gap-5">
+            <div className="grid grid-cols-4 max-[1329px]:grid-cols-3 max-[639px]:grid-cols-2 gap-5 max-[639px]:gap-3">
               {items.map((item) => {
                 const p = item.product;
                 return (
                   <div key={item.id} className="relative group/wrap">
-                    <ProductCard
-                      product={{
-                        id: p.id,
-                        name: p.name,
-                        category: p.category?.name ?? "",
-                        price: formatPrice(p.salePrice && p.salePrice > 0 ? p.salePrice : p.price),
-                        image: p.images[0] ?? "/images/img4.png",
-                      }}
-                      href={`/proizvodi/${p.category?.slug ?? ""}/${p.slug}`}
-                      badge={(p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : undefined}
-                      stock={p.stock}
-                      inStock={p.inStock}
-                    />
+                    <ProductCard {...savedCard(p)} className="h-full" />
                     <button
                       onClick={() => handleRemove(p.id)}
                       aria-label="Ukloni iz sačuvanih"

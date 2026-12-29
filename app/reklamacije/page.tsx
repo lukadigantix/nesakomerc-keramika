@@ -2,13 +2,18 @@ import Link from "next/link";
 import Wrapper from "@/components/layout/Wrapper";
 import { AlertCircle, Clock, CheckCircle2, RefreshCw, Phone, Mail } from "lucide-react";
 import ReklamacijaForm from "@/components/ui/ReklamacijaForm";
+import { getFooterSettings, getWorkingHoursDisplay } from "@/lib/api";
+import { hoursText } from "@/lib/site-contact";
 
 export const metadata = {
-  title: "Reklamacije — Neša Komerc Keramika",
+  title: "Reklamacije",
+  alternates: { canonical: "/reklamacije" },
   description: "Podnošenje reklamacije za kupljene proizvode — Neša Komerc Keramika.",
 };
 
-export default function ReklamacijePage() {
+export default async function ReklamacijePage() {
+  const [{ data: contact }, { data: hours }] = await Promise.all([getFooterSettings(), getWorkingHoursDisplay()]);
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#fafafa" }}>
       <div className="pt-28 pb-8" style={{ background: "linear-gradient(to right, #e11d1b, #f97316)" }}>
@@ -96,14 +101,16 @@ export default function ReklamacijePage() {
                     </span>
                     +381 63 881 51 11
                   </a>
-                  <a href="mailto:office@nesakomerckeramika.rs" className="flex items-center gap-3 text-sm text-zinc-600 hover:text-zinc-950 transition-colors duration-150">
+                  {contact.email && (
+                  <a href={`mailto:${contact.email}`} className="flex items-center gap-3 text-sm text-zinc-600 hover:text-zinc-950 transition-colors duration-150">
                     <span className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center shrink-0">
                       <Mail size={14} strokeWidth={1.8} />
                     </span>
-                    office@nesakomerckeramika.rs
+                    {contact.email}
                   </a>
+                  )}
                 </div>
-                <p className="text-xs text-zinc-400 mt-4">Radno vreme: pon–pet 08:00–17:00, sub 08:00–14:00</p>
+                {hoursText(hours) && <p className="text-xs text-zinc-400 mt-4">Radno vreme: {hoursText(hours)}</p>}
               </div>
 
             </div>

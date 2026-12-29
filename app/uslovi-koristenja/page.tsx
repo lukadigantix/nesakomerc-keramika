@@ -1,12 +1,19 @@
 import Link from "next/link";
 import Wrapper from "@/components/layout/Wrapper";
+import { getDeliveryTimes } from "@/lib/api";
 
 export const metadata = {
-  title: "Uslovi korišćenja — Neša Komerc Keramika",
+  title: "Uslovi korišćenja",
+  alternates: { canonical: "/uslovi-koristenja" },
   description: "Uslovi korišćenja veb stranice Neša Komerc Keramika.",
 };
 
-export default function UsloviKoristenjaPage() {
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+export default async function UsloviKoristenjaPage() {
+  // Stari bekend ne šalje rokove; tada se upućuje na stranu artikla
+  const times = await getDeliveryTimes();
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#fafafa" }}>
       <div className="pt-28 pb-8" style={{ background: "linear-gradient(to right, #e11d1b, #f97316)" }}>
@@ -17,7 +24,7 @@ export default function UsloviKoristenjaPage() {
             <span className="text-white">Uslovi korišćenja</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2">Uslovi korišćenja</h1>
-          <p className="text-sm" style={{ color: "rgba(255,255,255,0.7)" }}>Poslednja izmena: jun 2026.</p>
+          <p className="text-sm" style={{ color: "rgba(255,255,255,0.7)" }}>Poslednja izmena: decembar 2026.</p>
         </Wrapper>
       </div>
 
@@ -37,7 +44,7 @@ export default function UsloviKoristenjaPage() {
                 <li>Registracija naloga dozvoljena je isključivo punoletnim licima (18+).</li>
                 <li>Odgovorni ste za tačnost podataka koje unosite prilikom registracije.</li>
                 <li>Dužni ste da čuvate poverljivost lozinke i sprečite neovlašćeni pristup vašem nalogu.</li>
-                <li>U slučaju sumnje na neovlašćeni pristup, odmah nas obavestite na <a href="mailto:office@nesakomerckeramika.rs" className="text-zinc-950 underline">office@nesakomerckeramika.rs</a>.</li>
+                <li>U slučaju sumnje na neovlašćeni pristup, odmah nas obavestite na <a href="mailto:sales@nesa-komerc.com" className="text-zinc-950 underline">sales@nesa-komerc.com</a>.</li>
                 <li>Zadržavamo pravo da deaktiviramo nalog koji krši ove uslove.</li>
               </ul>
             </section>
@@ -57,8 +64,13 @@ export default function UsloviKoristenjaPage() {
               <h2 className="text-base font-bold text-zinc-950 mb-3">4. Dostava</h2>
               <ul className="flex flex-col gap-2 list-none">
                 <li>Isporuka se vrši na teritoriji Republike Srbije.</li>
-                <li>Rok isporuke iznosi 2–5 radnih dana od potvrde narudžbine, ukoliko je roba na stanju.</li>
-                <li>Za narudžbine po porudžbini (nije na lageru), rok isporuke se dogovara posebno.</li>
+                {times && (
+                  <>
+                    <li>Rok isporuke za robu koja je na stanju: {lowerFirst(times.inStockText)}, računajući od potvrde narudžbine.</li>
+                    <li>Rok isporuke za robu koja nije na stanju: {lowerFirst(times.outOfStockText)}.</li>
+                  </>
+                )}
+                <li>{times ? "Za pojedine artikle rok može biti drugačiji. Tada važi" : "Važi"} rok isporuke naveden na strani artikla.</li>
                 <li>Troškovi dostave prikazani su tokom procesa naručivanja pre finalizacije narudžbine.</li>
                 <li>Rizik oštećenja prelazi na kupca u trenutku preuzimanja pošiljke. Proverite robu pri preuzimanju.</li>
               </ul>
@@ -113,7 +125,7 @@ export default function UsloviKoristenjaPage() {
               <h2 className="text-base font-bold text-zinc-950 mb-3">11. Kontakt</h2>
               <p className="mb-1"><strong className="text-zinc-800">Neša Komerc Keramika d.o.o.</strong></p>
               <p>Miloše Savića BB, Svilajnac, Srbija</p>
-              <p>E-mail: <a href="mailto:office@nesakomerckeramika.rs" className="text-zinc-950 underline">office@nesakomerckeramika.rs</a></p>
+              <p>E-mail: <a href="mailto:sales@nesa-komerc.com" className="text-zinc-950 underline">sales@nesa-komerc.com</a></p>
               <p>Telefon: <a href="tel:+381638815111" className="text-zinc-950 underline">+381 63 881 51 11</a></p>
             </section>
 

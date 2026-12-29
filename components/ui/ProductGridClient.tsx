@@ -5,6 +5,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import ProductToolbar from "@/components/ui/ProductToolbar";
 import ProductCard from "@/components/ui/ProductCard";
+import type { ApiBadge } from "@/lib/api";
 
 interface Product {
   id: string;
@@ -15,8 +16,10 @@ interface Product {
   image: string;
   href: string;
   badge?: string;
+  badges?: ApiBadge[];
   stock: number;
   inStock?: boolean;
+  contactOnly?: boolean;
 }
 
 interface Props {
@@ -61,8 +64,8 @@ export default function ProductGridClient({
       <div
         className={
           view === "4"
-            ? "grid grid-cols-4 max-[1329px]:grid-cols-3 max-[639px]:grid-cols-2 max-[479px]:grid-cols-1 gap-5 max-[1329px]:gap-4"
-            : "grid grid-cols-3 max-[639px]:grid-cols-2 max-[479px]:grid-cols-1 gap-5 max-[1329px]:gap-4"
+            ? "grid grid-cols-4 max-[1329px]:grid-cols-3 max-[639px]:grid-cols-2 gap-5 max-[1329px]:gap-4 max-[639px]:gap-3"
+            : "grid grid-cols-3 max-[639px]:grid-cols-2 gap-5 max-[1329px]:gap-4 max-[639px]:gap-3"
         }
       >
         {products.map((p) => (
@@ -71,8 +74,10 @@ export default function ProductGridClient({
             product={{ id: p.id, name: p.name, category: p.category, price: p.price, originalPrice: p.originalPrice, image: p.image }}
             href={p.href}
             badge={p.badge}
+            badges={p.badges}
             stock={p.stock}
             inStock={p.inStock}
+            contactOnly={p.contactOnly}
           />
         ))}
       </div>

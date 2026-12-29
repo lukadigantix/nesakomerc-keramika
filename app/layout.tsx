@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Poppins, Geist } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
-import NavbarWrapper from "@/components/layout/NavbarWrapper";
+import NavbarWrapper, { NavbarFallback } from "@/components/layout/NavbarWrapper";
 import FooterWrapper from "@/components/layout/FooterWrapper";
 import LayoutShell from "@/components/layout/LayoutShell";
 import PageLoader from "@/components/ui/PageLoader";
@@ -10,6 +10,8 @@ import BackToTop from "@/components/ui/BackToTop";
 import { CartProvider } from "@/lib/cart";
 import { AuthProvider } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { SITE_URL } from "@/lib/seo";
+import SiteJsonLd from "@/components/SiteJsonLd";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -19,7 +21,7 @@ const poppins = Poppins({
   weight: ["300", "400", "500", "600", "700"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://nesakomerckeramika.rs";
+const siteUrl = SITE_URL;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -85,99 +87,6 @@ export const metadata: Metadata = {
   },
 };
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      "@id": `${siteUrl}/#organization`,
-      name: "Neša Komerc Keramika",
-      url: siteUrl,
-      logo: {
-        "@type": "ImageObject",
-        url: `${siteUrl}/nesa-komerc-logo.svg`,
-        width: 270,
-        height: 81,
-      },
-      contactPoint: {
-        "@type": "ContactPoint",
-        telephone: "+381-35-8814-077",
-        contactType: "customer service",
-        availableLanguage: "Serbian",
-        areaServed: "RS",
-      },
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: "Stevana Sinđelića 309",
-        addressLocality: "Svilajnac",
-        addressRegion: "Šumadijski okrug",
-        postalCode: "35210",
-        addressCountry: "RS",
-      },
-    },
-    {
-      "@type": "HomeGoodsStore",
-      "@id": `${siteUrl}/#local-business`,
-      name: "Neša Komerc Keramika",
-      image: `${siteUrl}/og-image.jpg`,
-      url: siteUrl,
-      telephone: "+381358814077",
-      email: "office@nesa-komerc.com",
-      priceRange: "$$",
-      description:
-        "Specijalizovani salon za keramiku i kupatilsku opremu. Preko 5.000 proizvoda vodećih svetskih brendova.",
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: "Stevana Sinđelića 309",
-        addressLocality: "Svilajnac",
-        addressRegion: "Šumadijski okrug",
-        postalCode: "35210",
-        addressCountry: "RS",
-      },
-      geo: {
-        "@type": "GeoCoordinates",
-        latitude: 44.258725534849624,
-        longitude: 21.20514591349281,
-      },
-      openingHoursSpecification: [
-        {
-          "@type": "OpeningHoursSpecification",
-          dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-          opens: "08:00",
-          closes: "17:00",
-        },
-        {
-          "@type": "OpeningHoursSpecification",
-          dayOfWeek: "Saturday",
-          opens: "09:00",
-          closes: "14:00",
-        },
-      ],
-      hasMap: "https://maps.app.goo.gl/xdVjfMj4qEQSSJoL6",
-      currenciesAccepted: "RSD",
-      paymentAccepted: "Cash, Credit Card",
-      servesCuisine: undefined,
-    },
-    {
-      "@type": "WebSite",
-      "@id": `${siteUrl}/#website`,
-      url: siteUrl,
-      name: "Neša Komerc Keramika",
-      description:
-        "Specijalizovani salon za keramiku i kupatilsku opremu u Svilajncu.",
-      publisher: { "@id": `${siteUrl}/#organization` },
-      potentialAction: {
-        "@type": "SearchAction",
-        target: {
-          "@type": "EntryPoint",
-          urlTemplate: `${siteUrl}/proizvodi?q={search_term_string}`,
-        },
-        "query-input": "required name=search_term_string",
-      },
-    },
-  ],
-};
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -186,17 +95,14 @@ export default function RootLayout({
   return (
     <html lang="sr" className={cn("h-full", "antialiased", poppins.variable, "font-sans", geist.variable)}>
       <body className="min-h-full flex flex-col">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
+        <Suspense><SiteJsonLd /></Suspense>
         <PageLoader />
         <BackToTop />
         <AuthProvider>
           <CartProvider>
             <Suspense>
               <LayoutShell
-                navbar={<Suspense><NavbarWrapper /></Suspense>}
+                navbar={<Suspense fallback={<NavbarFallback />}><NavbarWrapper /></Suspense>}
                 footer={<Suspense><FooterWrapper /></Suspense>}
               >
                 <Suspense>{children}</Suspense>

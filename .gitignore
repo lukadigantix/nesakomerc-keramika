@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# cpanel deploy arhiva
+/deploy/
+*.zip
+/.claude/
+.DS_Store

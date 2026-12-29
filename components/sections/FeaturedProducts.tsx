@@ -59,9 +59,11 @@ export default function FeaturedProducts() {
             category: p.category?.name ?? "",
             price: formatPrice(p.salePrice ?? p.price),
             originalPrice: p.salePrice ? formatPrice(p.price) : undefined,
-            image: p.images[0] ?? "/images/img4.png",
+            image: p.images[0] ?? "/images/img4.avif",
+            badges: p.badges,
             stock: p.stock,
             inStock: p.inStock,
+            contactOnly: p.contactOnly,
             badge:
               (p.saleDiscountPercent ?? 0) > 0
                 ? `−${p.saleDiscountPercent}%`

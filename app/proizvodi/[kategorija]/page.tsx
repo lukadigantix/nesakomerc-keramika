@@ -1,64 +1,47 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Wrapper from "@/components/layout/Wrapper";
-import { getProducts, getCategories, getCategoryBySlug, getActiveBrands, getAttributes } from "@/lib/api";
+import { getProducts, getCategories, getCategoryBySlug, getActiveBrands, fixImageUrl } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
 import ProductCard from "@/components/ui/ProductCard";
 import Pagination from "@/components/ui/Pagination";
 import ProductGridClient from "@/components/ui/ProductGridClient";
 import PriceRangeFilter from "@/components/ui/PriceRangeFilter";
+import { matchesSpecs, parseSelectedSpecs, specFilters, withFilterSpecs } from "@/lib/spec-filters";
 import AttributeFilter from "@/components/ui/AttributeFilter";
 import BrandFilter from "@/components/ui/BrandFilter";
 import MobileFilterDrawer from "@/components/ui/MobileFilterDrawer";
+import JsonLd from "@/components/JsonLd";
+import { autoSeo, breadcrumbLd, itemListLd, listMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://nesakomerckeramika.rs";
+type Search = { stranica?: string; atributi?: string; cena_min?: string; cena_max?: string; brendovi?: string; sort?: string; per_page?: string };
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ kategorija: string }>;
-}) {
+export async function generateMetadata({ params, searchParams }: { params: Promise<{ kategorija: string }>; searchParams: Promise<Search> }) {
   const { kategorija } = await params;
   try {
     const { data: category } = await getCategoryBySlug(kategorija);
-    const description = category.description
-      ? `${category.description.slice(0, 140)} — kupite online uz brzu dostavu.`
-      : `Pregledajte kompletan asortiman u kategoriji ${category.name}. Kupatilska oprema i keramika vodećih brendova uz brzu dostavu širom Srbije.`;
-    const image = category.imageUrl ?? `${siteUrl}/og-image.jpg`;
-    const categoryUrl = `/proizvodi/${kategorija}`;
-
-    return {
-      title: `${category.name} — Keramika i kupatilska oprema`,
-      description,
-      alternates: { canonical: categoryUrl },
-      openGraph: {
-        type: "website",
-        title: `${category.name} | Neša Komerc Keramika`,
-        description,
-        url: categoryUrl,
-        images: [{ url: image, width: 800, height: 600, alt: category.name }],
+    const auto = autoSeo("category", category);
+    return listMetadata(
+      {
+        title: category.seoTitle || auto.title,
+        description: category.seoDescription || auto.description,
+        path: `/proizvodi/${category.slug}`,
+        image: category.imageUrl && fixImageUrl(category.imageUrl),
       },
-      twitter: {
-        card: "summary_large_image",
-        title: `${category.name} | Neša Komerc Keramika`,
-        description,
-        images: [image],
-      },
-    };
+      await searchParams
+    );
   } catch {
     return {};
   }
 }
-
-
 
 export default async function KategorijaPage({
   params,
   searchParams,
 }: {
   params: Promise<{ kategorija: string }>;
-  searchParams: Promise<{ stranica?: string; atributi?: string; cena_min?: string; cena_max?: string; brendovi?: string; sort?: string; per_page?: string }>;
+  searchParams: Promise<Search>;
 }) {
   const { kategorija } = await params;
   const { stranica, atributi, cena_min, cena_max, brendovi, sort, per_page } = await searchParams;
@@ -76,8 +59,6 @@ export default async function KategorijaPage({
     notFound();
   }
 
-  const attributesRes = await getAttributes().catch(() => ({ success: true, data: [] }));
-  const attributes = attributesRes.data;
 
   const [categoriesRes, brandsRes, allCatProductsRes] = await Promise.all([
     getCategories(),
@@ -86,7 +67,7 @@ export default async function KategorijaPage({
   ]);
 
   // --- Client-side filtering ---
-  const allCatProducts = allCatProductsRes.data.filter((p) => p.inStock);
+  const allCatProducts = withFilterSpecs(allCatProductsRes.data.filter((p) => p.inStock));
   const categories = categoriesRes.data;
   const subcategories = categories.filter((cat) => cat.parentId === category.id);
 
@@ -97,45 +78,12 @@ export default async function KategorijaPage({
 
   // Parse selections from URL: format is "AttrName|value,AttrName|value"
   // This unambiguously encodes both the attribute group and the value.
-  const selectedPairs = (atributi?.split(",").filter(Boolean) ?? [])
-    .map((s) => {
-      const idx = s.indexOf("|");
-      if (idx === -1) return null;
-      return { attrName: s.slice(0, idx), value: s.slice(idx + 1) };
-    })
-    .filter((x): x is { attrName: string; value: string } => x !== null);
+  const selectedPairs = parseSelectedSpecs(atributi);
 
-  // Group selections by attrName (OR within group, AND across groups)
-  const selectedByAttrName = new Map<string, string[]>();
-  for (const { attrName, value } of selectedPairs) {
-    if (!selectedByAttrName.has(attrName)) selectedByAttrName.set(attrName, []);
-    selectedByAttrName.get(attrName)!.push(value);
-  }
 
-  // Build categoryAttributes from ACTUAL product spec values (not the incomplete API values list).
-  // API attributes provide the grouping metadata (id, name, sortOrder).
-  // Spec values found in products are the actual filterable options.
-  const specByKey = new Map<string, Set<string>>();
-  for (const p of allCatProducts) {
-    for (const s of p.specifications) {
-      if (!specByKey.has(s.key)) specByKey.set(s.key, new Set());
-      specByKey.get(s.key)!.add(s.value);
-    }
-  }
-  const categoryAttributes = attributes
-    .filter((a) => (specByKey.get(a.name)?.size ?? 0) > 0)
-    .map((a) => ({
-      ...a,
-      values: [...(specByKey.get(a.name) ?? [])]
-        .sort((a, b) => a.localeCompare(b, "sr"))
-        .map((v) => ({ id: `${a.id}::${v}`, value: v, sortOrder: 0, attributeId: a.id })),
-    }));
+  const categoryAttributes = specFilters(allCatProducts);
 
-  // Match products: spec.key must equal attrName AND spec.value must equal value
-  const matchesAttrFilter = (p: typeof allCatProducts[0]) =>
-    [...selectedByAttrName.entries()].every(([attrName, vals]) =>
-      vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-    );
+  const matchesAttrFilter = (p: typeof allCatProducts[0]) => matchesSpecs(p, selectedPairs);
 
   let filtered = allCatProducts;
   if (selectedPairs.length) filtered = filtered.filter(matchesAttrFilter);
@@ -165,19 +113,8 @@ export default async function KategorijaPage({
   for (const attr of categoryAttributes) {
     // Base: products matching all filters EXCEPT this attribute's selections
     const otherPairs = selectedPairs.filter((p) => p.attrName !== attr.name);
-    const otherByAttrName = new Map<string, string[]>();
-    for (const { attrName, value } of otherPairs) {
-      if (!otherByAttrName.has(attrName)) otherByAttrName.set(attrName, []);
-      otherByAttrName.get(attrName)!.push(value);
-    }
     let facetBase = allCatProducts;
-    if (otherByAttrName.size) {
-      facetBase = facetBase.filter((p) =>
-        [...otherByAttrName.entries()].every(([attrName, vals]) =>
-          vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-        )
-      );
-    }
+    if (otherPairs.length) facetBase = facetBase.filter((p) => matchesSpecs(p, otherPairs));
     if (selectedBrandIds.length) facetBase = facetBase.filter((p) => selectedBrandIds.includes(p.brandId));
     if (minPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) >= minPrice);
     if (maxPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) <= maxPrice);
@@ -225,19 +162,18 @@ export default async function KategorijaPage({
     }
   }
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Početna", item: siteUrl },
-      { "@type": "ListItem", position: 2, name: "Svi proizvodi", item: `${siteUrl}/proizvodi` },
-      { "@type": "ListItem", position: 3, name: category.name, item: `${siteUrl}/proizvodi/${kategorija}` },
-    ],
-  };
-
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#fafafa" }}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
+      <JsonLd
+        data={[
+          breadcrumbLd([
+            { name: "Početna", path: "/" },
+            { name: "Svi proizvodi", path: "/proizvodi" },
+            { name: category.name, path: `/proizvodi/${category.slug}` },
+          ]),
+          itemListLd(products.map((p) => ({ name: p.name, path: `/proizvodi/${p.category?.slug ?? category.slug}/${p.slug}` })), (currentPage - 1) * perPage + 1),
+        ]}
+      />
       {/* Hero banner */}
       <div className="pt-28 pb-8" style={{ background: "linear-gradient(to right, #e11d1b, #f97316)" }}>
         <Wrapper>
@@ -290,11 +226,13 @@ export default async function KategorijaPage({
               category: p.category?.name ?? category.name,
               price: formatPrice(p.clearancePrice ?? p.salePrice ?? p.price),
               originalPrice: (p.clearancePrice || p.salePrice) ? formatPrice(p.price) : undefined,
-              image: p.images[0] ?? "/images/img4.png",
+              image: p.images[0] ?? "/images/img4.avif",
+              badges: p.badges,
               href: `/proizvodi/${p.category?.slug ?? ""}/${p.slug}`,
               badge: (p.clearanceDiscountPercent ?? 0) > 0 ? `−${p.clearanceDiscountPercent}%` : (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : (p.clearancePrice || p.salePrice) ? "Akcija" : undefined,
               stock: p.stock,
               inStock: p.inStock,
+              contactOnly: p.contactOnly,
             }))}
             total={total}
             hasActiveFilters={selectedAttrEncoded.length > 0 || selectedBrandIds.length > 0 || !!cena_min || !!cena_max}

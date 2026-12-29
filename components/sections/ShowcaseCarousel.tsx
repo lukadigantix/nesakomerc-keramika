@@ -13,25 +13,25 @@ const cards = [
     title: "Mesečna akcija",
     subtitle: "Popusti do 40% na odabrane proizvode",
     cta: { label: "Pogledaj akciju", href: "/akcija" },
-    image: "/images/c1.png",
+    image: "/images/c1.avif",
   },
   {
     title: "Grohe kolekcija",
     subtitle: "Premium armature za moderno kupatilo",
     cta: { label: "Istraži", href: "/proizvodi?q=Grohe" },
-    image: "/images/c2.png",
+    image: "/images/c2.avif",
   },
   {
     title: "Copen kolekcija",
     subtitle: "Moderan dizajn za savremeno kupatilo",
     cta: { label: "Istraži", href: "/proizvodi?q=Copen" },
-    image: "/images/c3.png",
+    image: "/images/c3.avif",
   },
   {
     title: "Novo u ponudi",
     subtitle: "Najnovije kolekcije tuševa i kada",
     cta: { label: "Pogledaj novo", href: "/proizvodi?sort=novo" },
-    image: "/images/c4.png",
+    image: "/images/c4.avif",
   },
 ];
 

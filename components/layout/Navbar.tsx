@@ -1,415 +1,260 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Search, ShoppingBag, User, Menu, X, ChevronDown, Heart } from "lucide-react";
-import {
-  FaucetIcon,
-  VanityCabinetIcon,
-  SinkCabinetIcon,
-  MirrorCabinetIcon,
-  OvalMirrorIcon,
-  TowelRadiatorIcon,
-  ShowerIcon,
-  BathtubIcon,
-  ToiletIcon,
-  TileIcon,
-  DrainIcon,
-  AccessoriesIcon,
-} from "@/components/icons/CategoryIcons";
-import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import Wrapper from "./Wrapper";
+import { ChevronDown, ChevronRight, Heart, Search, ShoppingCart, User, X } from "lucide-react";
+import { CATEGORY_ICONS, TileIcon } from "@/components/icons/CategoryIcons";
 import SearchModal from "@/components/ui/SearchModal";
-import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
+import { useCart } from "@/lib/cart";
+import { countProducts } from "@/lib/utils";
+import Wrapper from "./Wrapper";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ICON_MAP: Record<string, React.ComponentType<any>> = {
-  // stari slugovi
-  "slavine-baterije": FaucetIcon,
-  "sanitarije": ToiletIcon,
-  "keramika": TileIcon,
-  "tus-kabine-i-tus-kade": ShowerIcon,
-  "samostojece-kade": BathtubIcon,
-  "klasicna-i-led-ogledala": OvalMirrorIcon,
-  "ormarici-sa-umivaonikom": VanityCabinetIcon,
-  "galanterija": AccessoriesIcon,
-  "vertikale": TowelRadiatorIcon,
-  "slivnici": DrainIcon,
-  "ormarici-za-lavaboe": SinkCabinetIcon,
-  "ogledala-sa-ormaricem": MirrorCabinetIcon,
-  // novi slugovi iz API-ja
-  "baterije": FaucetIcon,
-  "tusevi": ShowerIcon,
-  "tus-kabine-i-paravani": ShowerIcon,
-  "kade-i-tus-kade": BathtubIcon,
-  "sanitarija": ToiletIcon,
-  "plocice": TileIcon,
-  "materijali-za-plocice": TileIcon,
-  "ogledala": OvalMirrorIcon,
-  "kupatilski-namestaj": VanityCabinetIcon,
-  "grejanje": TowelRadiatorIcon,
-  "bojleri-i-oprema": TowelRadiatorIcon,
-  "kupatilska-oprema": AccessoriesIcon,
-  "oprema-za-kupatilo": AccessoriesIcon,
-  "vodokotlici-i-ugradni-elementi": DrainIcon,
-  "vodovod-i-instalacije": DrainIcon,
-  "spa-program": BathtubIcon,
-  // API icon field values (ako API vraća string identifikatore)
-  "faucet": FaucetIcon,
-  "toilet": ToiletIcon,
-  "tile": TileIcon,
-  "shower": ShowerIcon,
-  "bathtub": BathtubIcon,
-  "mirror": OvalMirrorIcon,
-  "cabinet": VanityCabinetIcon,
-  "accessories": AccessoriesIcon,
-  "radiator": TowelRadiatorIcon,
-  "drain": DrainIcon,
-};
+interface NavCategory { label: string; slug: string; icon: string | null; count: number | null }
 
-const DEFAULT_ICON = TileIcon;
-
-function isIconUrl(icon: string): boolean {
-  return icon.startsWith("http://") || icon.startsWith("https://") || icon.startsWith("/");
-}
-
-function CategoryIcon({ icon, slug, size = 18 }: { icon?: string | null; slug: string; size?: number }) {
-  if (icon && isIconUrl(icon)) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={icon} alt="" width={size} height={size} className="object-contain" />
-    );
-  }
-  const Icon = (icon ? ICON_MAP[icon] : null) ?? ICON_MAP[slug] ?? DEFAULT_ICON;
-  return <Icon size={size} strokeWidth={1.5} />;
-}
-
-interface NavCategory { label: string; slug: string; icon?: string | null; children?: { label: string; slug: string; icon?: string | null }[]; }
-
-const navLinks = [
-  { label: "Mesečna akcija", href: "/akcija" },
+// „Mesečna akcija“ je crveno dugme desno, a ispod 1024 px stavka u meniju
+const sale = { label: "Mesečna akcija", href: "/akcija" };
+const links = [
   { label: "Rasprodaja", href: "/rasprodaja" },
-  { label: "O nama", href: "/o-nama" },
   { label: "Kontakt", href: "/kontakt" },
 ];
+const mobileLinks = [sale, ...links, { label: "Naši brendovi", href: "/nasi-brendovi" }, { label: "O nama", href: "/o-nama" }];
+
+const ICON = "relative grid size-10 place-items-center rounded-full transition-colors hover:bg-zinc-100";
+const CTA = "inline-flex h-[41px] items-center justify-center gap-2 rounded-full bg-[#e11d1b] px-7 text-sm font-medium text-white transition-colors hover:bg-[#c41816]";
+const BAR = "absolute left-0 block h-[1.5px] w-5 bg-current transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]";
+
+/** Ikonica ili slika iz panela (Kategorije); bez nje ugrađena ikonica */
+function CategoryThumb({ category, className }: { category: NavCategory; className: string }) {
+  const Icon = CATEGORY_ICONS[category.slug] ?? TileIcon;
+  return (
+    <span className={`relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-zinc-100 text-zinc-800 transition-colors group-hover:text-[#e11d1b] ${className}`}>
+      {category.icon ? <Image src={category.icon} alt="" fill sizes="64px" className="object-contain p-1.5" /> : <Icon size="50%" strokeWidth={1.4} />}
+    </span>
+  );
+}
 
 export default function Navbar({ categories }: { categories: NavCategory[] }) {
   const pathname = usePathname();
-  const isHome = pathname === "/";
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileCatsOpen, setMobileCatsOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
   const { count } = useCart();
   const { user } = useAuth();
   const [mounted, setMounted] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileProducts, setMobileProducts] = useState(false);
+  // Donja ivica zaglavlja: na vrhu strane je iznad njega i tamna traka
+  const [bottom, setBottom] = useState(80);
 
   useEffect(() => setMounted(true), []);
 
+  const closeAll = () => {
+    setMenuOpen(false);
+    setMobileOpen(false);
+  };
+  const measure = () => setBottom(headerRef.current?.getBoundingClientRect().bottom ?? 80);
+
+  // Zaglavlje ostaje pri prelasku na drugu stranu, pa se meniji zatvaraju ovde
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    closeAll();
+  }
+
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeAll();
+    // Meni jedne širine ne sme da ostane otvoren (i zaključa stranu) kad se pređe na drugu
+    const wide = window.matchMedia("(min-width: 80rem)");
+    window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", closeAll);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", closeAll);
+    };
   }, []);
 
-  // Close mobile menu on route change
+  // Strana ispod otvorenog menija stoji; razmak desno menja nestalu traku za pomeranje, da sadržaj ne skoči.
+  // Zaglavlje i tamna traka (klasa over-scrollbar) idu i preko tog razmaka.
+  const locked = menuOpen || mobileOpen;
   useEffect(() => {
-    setMobileOpen(false);
-    setMobileCatsOpen(false);
-    setDropdownOpen(false);
-    document.body.style.overflow = "";
-  }, [pathname]);
-
-  // Lock body scroll when mobile menu is open
-  useEffect(() => {
-    if (mobileOpen) {
-      document.body.style.overflow = "hidden";
-    } else if (!dropdownOpen) {
-      document.body.style.overflow = "";
+    if (!locked) return;
+    const { style } = document.body;
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+    style.overflow = "hidden";
+    if (scrollbar > 0) {
+      style.paddingRight = `${scrollbar}px`;
+      style.setProperty("--scrollbar", `${scrollbar}px`);
     }
-  }, [mobileOpen, dropdownOpen]);
+    return () => {
+      style.overflow = "";
+      style.paddingRight = "";
+      style.removeProperty("--scrollbar");
+    };
+  }, [locked]);
 
-  const handleOpen = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setDropdownOpen(true);
-    document.body.style.overflow = "hidden";
-  };
-
-  const handleClose = () => {
-    timerRef.current = setTimeout(() => {
-      setDropdownOpen(false);
-      document.body.style.overflow = "";
-    }, 120);
-  };
-
-  const iconClass = (extra = "") =>
-    `flex items-center justify-center w-10 h-10 rounded-full transition-all duration-150 ${
-      dropdownOpen || scrolled || !isHome || mobileOpen
-        ? "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-        : "text-white hover:bg-white/20"
-    } ${extra}`;
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const loggedIn = mounted && user;
+  const accountHref = loggedIn ? "/nalog/dashboard" : "/nalog";
+  const initials = loggedIn ? `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() : "";
+  const cartCount = mounted ? count : 0;
 
   return (
     <>
-      {/* Desktop dropdown blur overlay */}
-      <div
-        className={`fixed inset-0 z-40 backdrop-blur-[2px] bg-black/10 transition-opacity duration-200 pointer-events-none ${
-          dropdownOpen ? "opacity-100" : "opacity-0"
-        }`}
-      />
-
-      <header className={`fixed top-0 left-0 w-full z-50 transition-colors duration-300 ${
-        dropdownOpen || scrolled || !isHome || mobileOpen ? "bg-white shadow-sm" : "bg-transparent"
-      }`}>
-        <div>
-          <Wrapper>
-            <nav className="relative flex items-center h-20">
-
-              {/* Logo */}
-              <Link href="/" className="shrink-0">
-                <Image
-                  src="/nesa-komerc-logo.svg"
-                  alt="Nesa Komerc - Keramika"
-                  width={108}
-                  height={65}
-                  className="object-contain"
-                  priority
-                />
-              </Link>
-
-              {/* Desktop nav links — centar */}
-              <ul className="hidden min-[1330px]:flex items-center gap-1 absolute left-1/2 -translate-x-1/2">
-                <li>
-                  <Link
-                    href="/"
-                    className={`text-[15px] font-medium px-4 py-2 rounded-full transition-all duration-150 ${
-                      dropdownOpen || scrolled || !isHome
-                        ? "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-                        : "text-white hover:bg-white/20 hover:text-white"
-                    }`}
-                  >
-                    Početna
-                  </Link>
-                </li>
-                <li onMouseEnter={handleOpen} onMouseLeave={handleClose}>
-                  <Link
-                    href="/proizvodi"
-                    className={`text-[15px] font-medium px-4 py-2 rounded-full transition-all duration-150 ${
-                      dropdownOpen
-                        ? "bg-zinc-100 text-zinc-950"
-                        : scrolled || !isHome
-                        ? "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-                        : "text-white hover:bg-white/20 hover:text-white"
-                    }`}
-                  >
-                    Proizvodi
-                  </Link>
-                </li>
-                {navLinks.map((link) => (
-                  <li key={link.href}>
-                    <Link
-                      href={link.href}
-                      className={`text-[15px] font-medium px-4 py-2 rounded-full transition-all duration-150 ${
-                        dropdownOpen || scrolled || !isHome
-                          ? "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-                          : "text-white hover:bg-white/20 hover:text-white"
-                      }`}
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-
-              {/* Desno — ikonice + hamburger */}
-              <div className="ml-auto flex items-center gap-1">
-                <button onClick={() => setSearchOpen(true)} className={iconClass()} aria-label="Pretraga">
-                  <Search size={22} strokeWidth={1.5} />
-                </button>
-                <Link href={mounted && user ? "/nalog/dashboard" : "/nalog"} className={iconClass("hidden sm:flex")} aria-label="Nalog">
-                  {mounted && user ? (
-                    <span className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold text-white" style={{ backgroundColor: "#e11d1b" }}>
-                      {`${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase()}
-                    </span>
-                  ) : (
-                    <User size={22} strokeWidth={1.5} />
-                  )}
-                </Link>
-                <Link href={mounted && user ? "/nalog/dashboard?tab=sacuvano" : "/nalog"} className={iconClass("hidden sm:flex")} aria-label="Sacuvani proizvodi">
-                  <Heart size={22} strokeWidth={1.5} />
-                </Link>
-                <Link href="/korpa" className={iconClass("relative")} aria-label="Korpa">
-                  <ShoppingBag size={22} strokeWidth={1.5} />
-                  {mounted && count > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-4.5 h-4.5 px-1 flex items-center justify-center rounded-full text-[10px] font-bold text-white leading-none" style={{ backgroundColor: "#e11d1b" }}>
-                      {count > 99 ? "99+" : count}
-                    </span>
-                  )}
-                </Link>
-
-                {/* Hamburger — samo mobile */}
-                <button
-                  onClick={() => setMobileOpen((v) => !v)}
-                  className={`${iconClass()} min-[1330px]:hidden`}
-                  aria-label={mobileOpen ? "Zatvori meni" : "Otvori meni"}
-                >
-                  {mobileOpen ? <X size={22} strokeWidth={1.5} /> : <Menu size={22} strokeWidth={1.5} />}
-                </button>
-              </div>
-
-            </nav>
-          </Wrapper>
-        </div>
-
-        {/* Desktop dropdown panel */}
-        <div
-          className={`hidden min-[1330px]:block absolute top-full left-0 w-full bg-white border-b border-zinc-200 shadow-xl transition-all duration-200 ${
-            dropdownOpen
-              ? "opacity-100 translate-y-0 pointer-events-auto"
-              : "opacity-0 -translate-y-3 pointer-events-none"
-          }`}
-          onMouseEnter={handleOpen}
-          onMouseLeave={handleClose}
-        >
-          <Wrapper>
-            <div className="py-10">
-              <p className="text-xl font-bold text-zinc-950 mb-7">Kategorije</p>
-              <div className="grid grid-cols-4 gap-x-8 gap-y-4 pb-2">
-                {categories.map((category) => (
-                  <Link
-                    key={category.slug}
-                    href={`/proizvodi/${category.slug}`}
-                    className="group flex items-center gap-3 px-3 py-3 rounded-xl text-zinc-600 transition-all duration-150"
-                    onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = "#e11d1b"; (e.currentTarget as HTMLElement).style.color = "white"; }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = ""; (e.currentTarget as HTMLElement).style.color = ""; }}
-                  >
-                    <span className="flex items-center justify-center w-9 h-9 rounded-lg bg-zinc-100 group-hover:bg-white/20 transition-colors duration-150 shrink-0 text-zinc-950 group-hover:text-white">
-                      <CategoryIcon icon={category.icon} slug={category.slug} size={18} />
-                    </span>
-                    <span className="text-sm font-medium leading-tight">{category.label}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </Wrapper>
-        </div>
-
-      </header>
-
-      {/* ── Mobile menu drawer ── */}
-      {/* Backdrop */}
-      <div
-        className={`fixed inset-0 z-40 bg-black/30 backdrop-blur-sm transition-opacity duration-300 min-[1330px]:hidden ${
-          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-        }`}
-        onClick={() => setMobileOpen(false)}
-      />
-
-      {/* Drawer */}
-      <div
-        className={`fixed top-0 right-0 h-full w-80 sm:w-96 md:w-120 max-w-[85vw] z-50 bg-white shadow-2xl flex flex-col transition-transform duration-300 ease-in-out min-[1330px]:hidden ${
-          mobileOpen ? "translate-x-0" : "translate-x-full"
-        }`}
-      >
-        {/* Drawer header */}
-        <div className="flex items-center justify-end px-5 h-20 border-b border-zinc-100 shrink-0">
+      {/* -mb-20: strane već imaju razmak od 80 px za meni */}
+      <header ref={headerRef} className="over-scrollbar sticky top-0 z-50 -mb-20 h-20 border-b border-zinc-200 bg-white text-zinc-950">
+        <Wrapper className="relative flex h-full items-center justify-between">
           <button
-            onClick={() => setMobileOpen(false)}
-            className="w-10 h-10 flex items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 transition-colors duration-150"
-            aria-label="Zatvori meni"
+            type="button"
+            onClick={() => { measure(); setMobileOpen(!mobileOpen); }}
+            aria-label={mobileOpen ? "Zatvori meni" : "Otvori meni"}
+            aria-expanded={mobileOpen}
+            className="-ml-2 grid size-10 cursor-pointer place-items-center xl:hidden"
           >
-            <X size={20} strokeWidth={1.5} />
+            <span className="relative block size-5">
+              <span className={`${BAR} top-[4px] ${mobileOpen ? "translate-y-[5.25px] rotate-45" : ""}`} />
+              <span className={`${BAR} top-[9.25px] ${mobileOpen ? "scale-x-0 opacity-0" : ""}`} />
+              <span className={`${BAR} top-[14.5px] ${mobileOpen ? "-translate-y-[5.25px] -rotate-45" : ""}`} />
+            </span>
           </button>
-        </div>
 
-        {/* Drawer nav links */}
-        <div className="flex-1 overflow-y-auto py-4 px-3">
-          <Link
-            href="/"
-            className="flex items-center h-12 px-4 rounded-xl text-[15px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors duration-150"
-          >
-            Početna
-          </Link>
-
-          {/* Proizvodi — accordion */}
-          <div>
+          <nav aria-label="Glavni meni" className="hidden items-center gap-5 text-[15px] xl:flex 2xl:gap-7 2xl:text-base">
             <button
-              onClick={() => setMobileCatsOpen((v) => !v)}
-              className="w-full flex items-center justify-between h-12 px-4 rounded-xl text-[15px] font-medium text-zinc-700 hover:bg-zinc-50 transition-colors duration-150 cursor-pointer"
+              type="button"
+              onClick={() => { measure(); setMenuOpen(!menuOpen); }}
+              aria-expanded={menuOpen}
+              className="relative flex h-11 cursor-pointer items-center gap-1.5"
             >
               Proizvodi
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                className={`text-zinc-400 transition-transform duration-200 ${mobileCatsOpen ? "rotate-180" : ""}`}
-              />
+              <ChevronDown size={15} strokeWidth={1.6} aria-hidden className={`transition-transform ${menuOpen ? "rotate-180" : ""}`} />
+              <span className={`absolute inset-x-0 -bottom-[18px] h-px bg-zinc-950 transition-opacity ${menuOpen ? "opacity-100" : "opacity-0"}`} />
             </button>
-            {mobileCatsOpen && (
-              <div className="ml-2 mb-1 border-l-2 border-zinc-100 pl-3 flex flex-col gap-0.5">
-                <Link
-                  href="/proizvodi"
-                  className="flex items-center h-10 px-3 rounded-lg text-sm font-semibold text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 transition-colors duration-150"
-                >
-                  Svi proizvodi
+            {links.map((l) => (
+              <Link key={l.href} href={l.href} onClick={closeAll} aria-current={isActive(l.href) ? "page" : undefined} className="relative flex h-11 items-center whitespace-nowrap transition-colors hover:text-zinc-500">
+                {l.label}
+                <span className={`absolute inset-x-0 bottom-1.5 h-0.5 rounded-full bg-[#e11d1b] transition-opacity ${isActive(l.href) ? "opacity-100" : "opacity-0"}`} />
+              </Link>
+            ))}
+          </nav>
+
+          <Link href="/" onClick={closeAll} aria-label="Neša Komerc Keramika, početna" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <Image src="/nesa-komerc-logo.svg" alt="" width={219} height={99} priority className="h-11 w-auto xl:h-13" />
+          </Link>
+
+          <div className="flex items-center gap-3 md:gap-6">
+            <Link href={sale.href} onClick={closeAll} aria-current={isActive(sale.href) ? "page" : undefined} className={`${CTA} max-lg:hidden`}>{sale.label}</Link>
+            <div className="flex items-center md:gap-1">
+              <button type="button" onClick={() => { closeAll(); setSearchOpen(true); }} aria-label="Pretraga" className={`${ICON} cursor-pointer`}>
+                <Search size={20} strokeWidth={1.6} />
+              </button>
+              <Link href={accountHref} onClick={closeAll} aria-label={loggedIn ? "Moj nalog" : "Prijava"} className={`${ICON} max-sm:hidden`}>
+                {loggedIn ? <span className="grid size-7.5 place-items-center rounded-full bg-zinc-950 text-[11px] font-semibold text-white">{initials}</span> : <User size={20} strokeWidth={1.6} />}
+              </Link>
+              <Link href={loggedIn ? "/nalog/dashboard?tab=sacuvano" : "/nalog"} onClick={closeAll} aria-label="Sačuvani proizvodi" className={`${ICON} max-sm:hidden`}>
+                <Heart size={20} strokeWidth={1.6} />
+              </Link>
+              <Link href="/korpa" onClick={closeAll} aria-label={`Korpa, ${cartCount} kom`} className={ICON}>
+                <ShoppingCart size={20} strokeWidth={1.6} />
+                {cartCount > 0 && (
+                  <span key={cartCount} className="cart-badge absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#e11d1b] px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white">
+                    {cartCount > 99 ? "99+" : cartCount}
+                  </span>
+                )}
+              </Link>
+            </div>
+          </div>
+        </Wrapper>
+
+        {/* Meni sa kategorijama, od 1280 px */}
+        {menuOpen && (
+          <div className="menu-fade absolute inset-x-0 top-full hidden flex-col border-b border-zinc-200 bg-white xl:flex" style={{ maxHeight: `calc(100dvh - ${bottom}px)` }}>
+            <div className="min-h-0 overflow-y-auto overscroll-contain pr-[var(--scrollbar,0px)]">
+              <Wrapper className="py-8">
+                <ul className="grid grid-cols-4 gap-3 2xl:grid-cols-5">
+                  {categories.map((c) => (
+                    <li key={c.slug}>
+                      <Link
+                        href={`/proizvodi/${c.slug}`}
+                        onClick={closeAll}
+                        aria-current={isActive(`/proizvodi/${c.slug}`) ? "page" : undefined}
+                        className="group flex h-21 items-center gap-4 rounded-xl border border-zinc-200 p-2.5 pr-4 transition hover:border-zinc-400 hover:shadow-[0_8px_24px_-16px_rgba(0,0,0,0.35)] aria-[current]:border-[#e11d1b]"
+                      >
+                        <CategoryThumb category={c} className="size-16" />
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 text-sm font-medium leading-snug">{c.label}</span>
+                          {c.count !== null && <span className="mt-0.5 block text-xs text-zinc-500">{countProducts(c.count)}</span>}
+                        </span>
+                        <ChevronRight size={15} strokeWidth={1.8} aria-hidden className="shrink-0 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-[#e11d1b]" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Wrapper>
+            </div>
+            <div className="shrink-0 border-t border-zinc-200 bg-zinc-50 pr-[var(--scrollbar,0px)]">
+              <Wrapper className="flex h-14 items-center gap-8 text-sm">
+                <Link href="/proizvodi" onClick={closeAll} className="group inline-flex items-center gap-1.5 font-medium">
+                  Svi proizvodi <ChevronRight size={14} strokeWidth={1.8} aria-hidden className="transition-transform group-hover:translate-x-0.5" />
                 </Link>
-                {categories.map((cat) => (
-                  <Link
-                    key={cat.slug}
-                    href={`/proizvodi/${cat.slug}`}
-                    className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 transition-colors duration-150"
-                  >
-                    <span className="w-6 h-6 flex items-center justify-center rounded-md bg-zinc-100 text-zinc-600 shrink-0">
-                      <CategoryIcon icon={cat.icon} slug={cat.slug} size={14} />
-                    </span>
-                    {cat.label}
+                <Link href="/kontakt#poruka" onClick={closeAll} className="text-zinc-500 transition-colors hover:text-zinc-950">Treba vam savet? Pišite nam</Link>
+                <button type="button" onClick={() => setMenuOpen(false)} className="ml-auto inline-flex cursor-pointer items-center gap-2 text-zinc-500 transition-colors hover:text-zinc-950">
+                  Zatvori <X size={16} strokeWidth={1.6} aria-hidden />
+                </button>
+              </Wrapper>
+            </div>
+          </div>
+        )}
+
+        {/* Meni ispod 1280 px: preko celog ekrana, ispod zaglavlja */}
+        <nav
+          aria-label="Meni"
+          inert={!mobileOpen}
+          style={{ height: `calc(100dvh - ${bottom}px)` }}
+          className={`absolute inset-x-0 top-full overflow-y-auto overscroll-contain bg-white px-4 pb-12 text-base transition-[opacity,transform,visibility] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:px-6 xl:hidden ${mobileOpen ? "" : "invisible -translate-y-4 opacity-0"}`}
+        >
+          <button type="button" onClick={() => { closeAll(); setSearchOpen(true); }} className="mb-2 mt-4 flex h-12 w-full cursor-pointer items-center gap-3 rounded-full bg-zinc-100 px-5 text-[15px] text-zinc-500">
+            <Search size={18} strokeWidth={1.6} aria-hidden /> Pretražite proizvode
+          </button>
+
+          <div className="border-b border-zinc-200">
+            <button type="button" onClick={() => setMobileProducts(!mobileProducts)} aria-expanded={mobileProducts} className="flex h-14 w-full cursor-pointer items-center justify-between">
+              Proizvodi
+              <ChevronDown size={16} strokeWidth={1.6} aria-hidden className={`transition-transform duration-200 ${mobileProducts ? "rotate-180" : ""}`} />
+            </button>
+            {mobileProducts && (
+              <div className="menu-rise pb-5">
+                {categories.map((c) => (
+                  <Link key={c.slug} href={`/proizvodi/${c.slug}`} onClick={closeAll} className="flex min-h-14 items-center gap-3 py-1">
+                    <CategoryThumb category={c} className="size-11" />
+                    <span className="min-w-0 flex-1 text-[15px] font-medium leading-snug">{c.label}</span>
+                    <ChevronRight size={16} strokeWidth={1.6} aria-hidden className="text-zinc-400" />
                   </Link>
                 ))}
+                <Link href="/proizvodi" onClick={closeAll} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium">
+                  Svi proizvodi <ChevronRight size={14} strokeWidth={1.8} aria-hidden />
+                </Link>
               </div>
             )}
           </div>
 
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="flex items-center h-12 px-4 rounded-xl text-[15px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors duration-150"
-            >
-              {link.label}
+          {mobileLinks.map((l) => (
+            <Link key={l.href} href={l.href} onClick={closeAll} aria-current={isActive(l.href) ? "page" : undefined} className={`flex h-14 items-center justify-between border-b border-zinc-200 ${isActive(l.href) ? "font-semibold" : ""}`}>
+              {l.label}
+              {isActive(l.href) && <span aria-hidden className="size-2 rounded-full bg-[#e11d1b]" />}
             </Link>
           ))}
-        </div>
+          <Link href={accountHref} onClick={closeAll} className="flex h-14 items-center gap-3 border-b border-zinc-200">
+            <User size={18} strokeWidth={1.6} aria-hidden /> {loggedIn ? "Moj nalog" : "Prijava i novi nalog"}
+          </Link>
+        </nav>
+      </header>
 
-        {/* Drawer footer */}
-        <div className="shrink-0 border-t border-zinc-100 px-5 py-5 flex flex-col gap-3">
-          <Link
-            href="/nalog"
-            className="flex items-center gap-3 h-12 px-4 rounded-xl text-[15px] font-medium text-zinc-700 hover:bg-zinc-50 transition-colors duration-150"
-          >
-            <User size={18} strokeWidth={1.5} className="text-zinc-400" />
-            Moj nalog
-          </Link>
-          <Link
-            href="/korpa"
-            className="flex items-center gap-3 h-12 px-4 rounded-xl text-[15px] font-medium text-white transition-opacity duration-150 hover:opacity-90"
-            style={{ backgroundColor: "#e11d1b" }}
-          >
-            <ShoppingBag size={18} strokeWidth={1.5} />
-            Korpa
-            {mounted && count > 0 && (
-              <span className="ml-auto min-w-6 h-6 px-1.5 flex items-center justify-center rounded-full bg-white text-[11px] font-bold" style={{ color: "#e11d1b" }}>
-                {count > 99 ? "99+" : count}
-              </span>
-            )}
-          </Link>
-        </div>
-      </div>
+      {/* Zatamnjena strana ispod otvorenog menija */}
+      <div aria-hidden onClick={closeAll} className={`fixed inset-0 z-40 bg-black/30 transition-opacity max-xl:hidden ${menuOpen ? "" : "pointer-events-none opacity-0"}`} />
 
       <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} categories={categories} />
     </>
   );
 }
-

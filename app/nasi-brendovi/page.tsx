@@ -68,7 +68,7 @@ export default async function NasiBrendoviPage() {
               {withLogo.map((brand) => (
                 <Link
                   key={brand.id}
-                  href={`/proizvodi?brendovi=${brand.id}`}
+                  href={`/brend/${brand.slug}`}
                   className="group relative bg-white border border-zinc-100 rounded-2xl p-6 flex flex-col items-center justify-center gap-4 hover:border-zinc-200 hover:shadow-md transition-all duration-300"
                   style={{ minHeight: 160 }}
                 >
@@ -113,7 +113,7 @@ export default async function NasiBrendoviPage() {
               {withoutLogo.map((brand) => (
                 <Link
                   key={brand.id}
-                  href={`/proizvodi?brendovi=${brand.id}`}
+                  href={`/brend/${brand.slug}`}
                   className="group bg-white border border-zinc-100 rounded-2xl p-6 flex flex-col items-center justify-center gap-2 hover:border-zinc-200 hover:shadow-md transition-all duration-300"
                   style={{ minHeight: 120 }}
                 >

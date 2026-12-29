@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { sendContactMessage } from "@/lib/contact";
 
 type State = "idle" | "loading" | "success" | "error";
 
 export default function ContactForm() {
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", message: "" });
+  const artikal = useSearchParams().get("artikal")?.slice(0, 300);
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", message: artikal ? `Zanima me artikal: ${artikal}\n` : "" });
   const [state, setState] = useState<State>("idle");
   const [errorMsg, setErrorMsg] = useState("");
 

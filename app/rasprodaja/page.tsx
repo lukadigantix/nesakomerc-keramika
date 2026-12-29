@@ -7,6 +7,7 @@ import { formatPrice } from "@/lib/utils";
 import Pagination from "@/components/ui/Pagination";
 import BrandFilter from "@/components/ui/BrandFilter";
 import PriceRangeFilter from "@/components/ui/PriceRangeFilter";
+import { matchesSpecs, parseSelectedSpecs, specFilters, withFilterSpecs } from "@/lib/spec-filters";
 import AttributeFilter from "@/components/ui/AttributeFilter";
 import MobileFilterDrawer from "@/components/ui/MobileFilterDrawer";
 import ProductGridClient from "@/components/ui/ProductGridClient";
@@ -14,7 +15,7 @@ import ProductGridClient from "@/components/ui/ProductGridClient";
 export const metadata = {
   title: "Rasprodaja — Najveći popusti na keramiku i kupatilsku opremu",
   description:
-    "Rasprodaja keramike, sanitarija, baterijа i kupatilske opreme po najnižim cenama. Ograničene količine — iskoristite prilike dok traju.",
+    "Rasprodaja keramike, sanitarija, baterija i kupatilske opreme po najnižim cenama. Ograničene količine — iskoristite prilike dok traju.",
   alternates: { canonical: "/rasprodaja" },
   openGraph: {
     type: "website",
@@ -55,59 +56,38 @@ export default async function RasprodajaPage({
   const minPrice = cena_min ? Number(cena_min) : undefined;
   const maxPrice = cena_max ? Number(cena_max) : undefined;
 
-  const selectedAttrEncoded = atributi?.split(",").filter(Boolean) ?? [];
-  const selectedPairs = selectedAttrEncoded
-    .map((s) => {
-      const idx = s.indexOf("|");
-      return idx === -1 ? null : { attrName: s.slice(0, idx), value: s.slice(idx + 1) };
-    })
-    .filter((x): x is { attrName: string; value: string } => x !== null);
+  const selectedPairs = parseSelectedSpecs(atributi);
+  const selectedAttrEncoded = selectedPairs.map(({ attrName, value }) => `${attrName}|${value}`);
 
-  const needsNameSort = sort === "naziv_asc" || sort === "naziv_desc";
   const apiSortBy = sort === "cena_asc" ? "price_asc" : sort === "cena_desc" ? "price_desc" : "newest";
 
   const [clearanceRes, filtersRes] = await Promise.all([
     getClearanceProducts({
-      brandId: selectedBrandIds[0],
-      minPrice,
-      maxPrice,
       sortBy: apiSortBy,
-      page: needsNameSort ? 1 : currentPage,
-      limit: needsNameSort ? 999 : perPage,
+      limit: 999,
     }).catch(() => ({ success: false, data: [], meta: undefined })),
-    getClearanceFilters().catch(() => ({ brands: [], priceRange: { min: 0, max: 200000 }, attributes: [] })),
+    getClearanceFilters().catch(() => ({ brands: [], priceRange: { min: 0, max: 200000 } })),
   ]);
 
-  let products = clearanceRes.data.filter((p) => p.inStock);
-
-  // Client-side attribute filtering
-  if (selectedPairs.length > 0) {
-    const selectedByAttrName = new Map<string, string[]>();
-    for (const { attrName, value } of selectedPairs) {
-      if (!selectedByAttrName.has(attrName)) selectedByAttrName.set(attrName, []);
-      selectedByAttrName.get(attrName)!.push(value);
-    }
-    products = products.filter((p) =>
-      [...selectedByAttrName.entries()].every(([attrName, vals]) =>
-        vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-      )
-    );
-  }
-
-  // Client-side multi-brand filter
-  if (selectedBrandIds.length > 1) {
-    products = products.filter((p) => selectedBrandIds.includes(p.brandId));
-  }
+  // Filteri, broj artikala i strane računaju se nad celim spiskom
+  const allProducts = withFilterSpecs(clearanceRes.data.filter((p) => p.inStock));
+  const priceOf = (p: (typeof allProducts)[0]) => parseFloat(p.clearancePrice ?? p.price);
+  let products = allProducts.filter((p) =>
+    matchesSpecs(p, selectedPairs) &&
+    (!selectedBrandIds.length || selectedBrandIds.includes(p.brandId)) &&
+    (minPrice === undefined || priceOf(p) >= minPrice) &&
+    (maxPrice === undefined || priceOf(p) <= maxPrice)
+  );
 
   if (sort === "naziv_asc") products = [...products].sort((a, b) => a.name.localeCompare(b.name, "sr"));
   else if (sort === "naziv_desc") products = [...products].sort((a, b) => b.name.localeCompare(a.name, "sr"));
 
-  const total = needsNameSort ? products.length : (clearanceRes.meta?.total ?? products.length);
-  const totalPages = needsNameSort ? Math.ceil(products.length / perPage) || 1 : (clearanceRes.meta?.totalPages ?? Math.ceil(total / perPage)) || 1;
-  if (needsNameSort) products = products.slice((currentPage - 1) * perPage, currentPage * perPage);
+  const total = products.length;
+  const totalPages = Math.ceil(total / perPage) || 1;
+  products = products.slice((currentPage - 1) * perPage, currentPage * perPage);
 
   const brandObjects = filtersRes.brands;
-  const facetedAttributes = filtersRes.attributes.filter((a) => a.values.length > 0);
+  const facetedAttributes = specFilters(allProducts);
 
   const hasActiveFilters =
     selectedBrandIds.length > 0 || !!cena_min || !!cena_max || selectedAttrEncoded.length > 0;
@@ -193,7 +173,8 @@ export default async function RasprodajaPage({
                   originalPrice: (p.clearancePrice || p.salePrice)
                     ? formatPrice(p.price)
                     : undefined,
-                  image: p.images[0] ?? "/images/img4.png",
+                  image: p.images[0] ?? "/images/img4.avif",
+                  badges: p.badges,
                   href: `/proizvodi/${p.category?.slug ?? ""}/${p.slug}`,
                   badge:
                     (p.clearanceDiscountPercent ?? 0) > 0
@@ -203,6 +184,7 @@ export default async function RasprodajaPage({
                       : "Rasprodaja",
                   stock: p.stock,
                   inStock: p.inStock,
+                  contactOnly: p.contactOnly,
                 }))}
                 total={total}
                 hasActiveFilters={hasActiveFilters}

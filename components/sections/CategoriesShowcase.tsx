@@ -3,14 +3,14 @@ import CategoriesShowcaseClient from "./CategoriesShowcaseClient";
 
 // Fallback slike po slugu ako kategorija nema imageUrl
 const IMAGE_MAP: Record<string, string> = {
-  "slavine-baterije": "/images/baterije2.png",
-  "sanitarije": "/images/solje2.png",
-  "lavaboi": "/images/lavaboi2.png",
-  "samostojece-kade": "/images/kade2.png",
-  "keramika": "/images/baterije2.png",
-  "klasicna-i-led-ogledala": "/images/solje2.png",
-  "vertikale": "/images/lavaboi2.png",
-  "galanterija": "/images/kade2.png",
+  "slavine-baterije": "/images/baterije2.avif",
+  "sanitarije": "/images/solje2.avif",
+  "lavaboi": "/images/lavaboi2.avif",
+  "samostojece-kade": "/images/kade2.avif",
+  "keramika": "/images/baterije2.avif",
+  "klasicna-i-led-ogledala": "/images/solje2.avif",
+  "vertikale": "/images/lavaboi2.avif",
+  "galanterija": "/images/kade2.avif",
 };
 
 export default async function CategoriesShowcase() {
@@ -23,7 +23,7 @@ export default async function CategoriesShowcase() {
     .map((c) => ({
       title: c.name,
       subtitle: c.description,
-      image: c.imageUrl ?? IMAGE_MAP[c.slug] ?? "/images/img4.png",
+      image: c.imageUrl ?? IMAGE_MAP[c.slug] ?? "/images/img4.avif",
       href: `/proizvodi/${c.slug}`,
     }));
 

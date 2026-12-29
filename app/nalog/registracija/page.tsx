@@ -75,7 +75,7 @@ export default function RegistracijaPage() {
           <div>
             <Link href="/">
               <Image
-                src="/logo.png"
+                src="/logo.avif"
                 alt="Nesa Komerc"
                 width={60}
                 height={48}
@@ -127,7 +127,7 @@ export default function RegistracijaPage() {
           {/* Mobile logo + breadcrumbs */}
           <div className="lg:hidden mb-8 text-center">
             <Link href="/">
-              <Image src="/logo.png" alt="Nesa Komerc" width={120} height={40} className="object-contain mx-auto" />
+              <Image src="/logo.avif" alt="Nesa Komerc" width={120} height={40} className="object-contain mx-auto" />
             </Link>
             <div className="flex items-center justify-center gap-2 text-xs mt-3 text-zinc-400">
               <Link href="/" className="hover:text-zinc-700 transition-colors duration-150">Početna</Link>

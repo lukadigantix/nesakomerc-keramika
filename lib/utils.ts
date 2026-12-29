@@ -23,3 +23,9 @@ const IMAGE_ORIGIN_RE = /^https?:\/\/[^/]+(?=\/uploads\/)/;
 export function fixImageUrl(url: string): string {
   return url.trim().replace(IMAGE_ORIGIN_RE, IMAGE_BASE);
 }
+
+/** „1 artikal“, „3 artikla“, „220 artikala“ */
+export function countProducts(n: number): string {
+  const word = n % 10 === 1 && n % 100 !== 11 ? "artikal" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "artikla" : "artikala";
+  return `${n} ${word}`;
+}

@@ -27,10 +27,10 @@ import {
 import Wrapper from "@/components/layout/Wrapper";
 import { useAuth } from "@/lib/auth";
 import { useRouter, useSearchParams } from "next/navigation";
-import GeoAutocomplete, { GeoCity, GeoAddress } from "@/components/ui/GeoAutocomplete";
+import AddressFields from "@/components/ui/AddressFields";
+import ShipmentTracking, { type ApiShipment } from "@/components/ui/ShipmentTracking";
 import ProductCard from "@/components/ui/ProductCard";
-import { getSavedProducts, removeFromWishlist, type SavedProduct } from "@/lib/wishlist";
-import { formatPrice } from "@/lib/utils";
+import { getSavedProducts, removeFromWishlist, savedCard, type SavedProduct } from "@/lib/wishlist";
 
 const mockUser = {
   name: "Marko Marković",
@@ -56,6 +56,8 @@ interface ApiOrder {
   subtotalAmount: number;
   discountAmount: number;
   shippingCost: number;
+  shippingType?: string | null;
+  shippingMethodName?: string | null;
   paymentMethod: string;
   couponCode?: string;
   createdAt: string;
@@ -64,6 +66,7 @@ interface ApiOrder {
   shippingZipCode?: string;
   notes?: string;
   items: ApiOrderItem[];
+  shipments?: ApiShipment[];
 }
 
 function mapStatus(s: string): OrderStatus {
@@ -74,7 +77,7 @@ function mapStatus(s: string): OrderStatus {
 }
 
 function fmtDate(iso: string) {
-  try { return new Date(iso).toLocaleDateString("sr-RS", { day: "numeric", month: "long", year: "numeric" }); }
+  try { return new Date(iso).toLocaleDateString("sr-Latn-RS", { day: "numeric", month: "long", year: "numeric" }); }
   catch { return iso; }
 }
 
@@ -121,6 +124,7 @@ function OrderBadge({ status }: { status: OrderStatus }) {
 
 function OrderRow({ order }: { order: ApiOrder }) {
   const status = mapStatus(order.status);
+  const { token } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const itemsSummary = order.items
     .map((i) => `${i.product?.name ?? "Artikal"} ×${i.quantity}`)
@@ -153,8 +157,14 @@ function OrderRow({ order }: { order: ApiOrder }) {
         </div>
       </div>
       {expanded && (
-        <div className="pb-4 pl-14 flex flex-col gap-2">
-          {order.shippingAddress && (
+        <div className="pb-4 sm:pl-14 flex flex-col gap-2">
+          {token && order.shipments?.map((sh) => <ShipmentTracking key={sh.id} shipment={sh} token={token} />)}
+          {order.shippingMethodName && (
+            <p className="text-xs text-zinc-500">
+              <span className="font-semibold text-zinc-700">Način dostave:</span> {order.shippingMethodName}
+            </p>
+          )}
+          {order.shippingAddress && order.shippingType !== "pickup" && (
             <p className="text-xs text-zinc-500">
               <span className="font-semibold text-zinc-700">Adresa:</span> {order.shippingAddress}, {order.shippingCity} {order.shippingZipCode}
             </p>
@@ -170,7 +180,7 @@ function OrderRow({ order }: { order: ApiOrder }) {
             <div className="flex flex-col gap-0.5 mt-1">
               <p className="text-xs text-zinc-400">Međuzbir: {fmtPrice(order.subtotalAmount)}</p>
               {order.discountAmount > 0 && <p className="text-xs text-emerald-600">Popust: − {fmtPrice(order.discountAmount)}</p>}
-              <p className="text-xs text-zinc-400">Dostava: {order.shippingCost === 0 ? "Besplatno" : fmtPrice(order.shippingCost)}</p>
+              <p className="text-xs text-zinc-400">Dostava: {!(Number(order.shippingCost) > 0) ? "Besplatno" : fmtPrice(order.shippingCost)}</p>
               <p className="text-xs font-semibold text-zinc-700">Ukupno: {fmtPrice(order.totalAmount)}</p>
             </div>
           )}
@@ -607,24 +617,12 @@ function SacuvanoSection() {
   }
 
   return (
-    <div className="grid grid-cols-3 max-[900px]:grid-cols-2 max-[600px]:grid-cols-1 gap-4">
+    <div className="grid grid-cols-3 max-[900px]:grid-cols-2 gap-4 max-[639px]:gap-3">
       {items.map((item) => {
         const p = item.product;
         return (
           <div key={item.id} className="relative group/wrap">
-            <ProductCard
-              product={{
-                id: p.id,
-                name: p.name,
-                category: p.category?.name ?? "",
-                price: formatPrice(p.salePrice && p.salePrice > 0 ? p.salePrice : p.price),
-                image: p.images[0] ?? "/images/img4.png",
-              }}
-              href={`/proizvodi/${p.category?.slug ?? ""}/${p.slug}`}
-              badge={(p.clearanceDiscountPercent ?? 0) > 0 ? `−${p.clearanceDiscountPercent}%` : (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : undefined}
-              stock={p.stock}
-              inStock={p.inStock}
-            />
+            <ProductCard {...savedCard(p)} className="h-full" />
             <button
               onClick={() => handleRemove(p.id)}
               aria-label="Ukloni iz sačuvanih"
@@ -681,6 +679,10 @@ function AdreseSection() {
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (!form.city.trim() || !form.address.trim() || !form.zipCode.trim()) {
+      setError("Upišite mesto, ulicu i broj i poštanski broj.");
+      return;
+    }
     setSaving(true);
     try {
       const r = await fetch(`${base}/addresses`, { method: "POST", headers, body: JSON.stringify(form) });
@@ -778,44 +780,10 @@ function AdreseSection() {
               </div>
             ))}
 
-            {/* City autocomplete */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-widest text-zinc-400">Grad</label>
-              <GeoAutocomplete
-                type="city"
-                value={form.city}
-                onChange={(v) => setForm((f) => ({ ...f, city: v }))}
-                onSelect={(city: GeoCity) => setForm((f) => ({ ...f, city: city.name, zipCode: city.postcode ?? f.zipCode }))}
-                placeholder="Novi Sad"
-              />
-            </div>
-
-            {/* Zip code */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-widest text-zinc-400">Poštanski broj</label>
-              <input
-                type="text"
-                required
-                placeholder="21000"
-                value={form.zipCode}
-                onChange={(e) => setForm((f) => ({ ...f, zipCode: e.target.value }))}
-                className="h-11 px-4 rounded-xl border border-zinc-200 bg-zinc-50 text-sm text-zinc-800 outline-none focus:border-red-400 focus:bg-white focus:ring-2 focus:ring-red-100 transition-all"
-              />
-            </div>
-
-            {/* Address autocomplete - full width */}
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <label className="text-xs font-semibold uppercase tracking-widest text-zinc-400">Adresa</label>
-              <GeoAutocomplete
-                type="address"
-                value={form.address}
-                onChange={(v) => setForm((f) => ({ ...f, address: v }))}
-                onSelect={(addr: GeoAddress) => {
-                  const street = [addr.road, addr.houseNumber].filter(Boolean).join(" ");
-                  setForm((f) => ({ ...f, address: street || addr.displayName, zipCode: addr.postcode ?? f.zipCode }));
-                }}
-                cityFilter={form.city}
-                placeholder="Bulevar Oslobođenja 100"
+            <div className="sm:col-span-2">
+              <AddressFields
+                value={{ address: form.address, city: form.city, zipCode: form.zipCode }}
+                onChange={(v) => setForm((f) => ({ ...f, ...v }))}
               />
             </div>
 
@@ -872,7 +840,9 @@ export default function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<Tab>((searchParams.get("tab") as Tab) ?? "pregled");
-  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [plainOrders, setOrders] = useState<ApiOrder[]>([]);
+  const [shipments, setShipments] = useState<ApiShipment[]>([]);
+  const orders = plainOrders.map((o) => ({ ...o, shipments: shipments.filter((s) => s.orderId === o.id) }));
 
   useEffect(() => {
     const tab = searchParams.get("tab") as Tab | null;
@@ -890,6 +860,12 @@ export default function DashboardPage() {
     })
       .then((r) => r.json())
       .then((data) => { if (data.success && Array.isArray(data.data)) setOrders(data.data); })
+      .catch(() => {});
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/orders/my-shipments`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((data) => { if (data.success && Array.isArray(data.data)) setShipments(data.data); })
       .catch(() => {});
   }, [token]);
 

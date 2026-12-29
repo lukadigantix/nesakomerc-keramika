@@ -7,7 +7,8 @@ import NewArrivals from "@/components/sections/NewArrivals";
 import ShowcaseCarousel from "@/components/sections/ShowcaseCarousel";
 import BrandsSection from "@/components/sections/BrandsSection";
 import AboutSection from "@/components/sections/AboutSection";
-import { getSlider } from "@/lib/api";
+import AdBanners from "@/components/sections/AdBanners";
+import { getAdBanners, getSlider } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Neša Komerc Keramika — Keramika i kupatilska oprema, Svilajnac",
@@ -26,13 +27,17 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const { data: slides } = await getSlider().catch(() => ({ data: [] }));
+  const [{ data: slides }, { data: banners }] = await Promise.all([
+    getSlider().catch(() => ({ data: [] })),
+    getAdBanners().catch(() => ({ data: [] })),
+  ]);
 
   return (
     <main>
       <HeroSlider slides={slides} />
       <FeaturesBar />
       <CategoriesShowcase />
+      <AdBanners banners={banners} />
       <FeaturedProducts />
       <NewArrivals />
       <ShowcaseCarousel />

@@ -1,38 +1,32 @@
 import Link from "next/link";
 import Image from "next/image";
 import Wrapper from "@/components/layout/Wrapper";
-import { getCategories, getProducts, getActiveBrands, getAttributes } from "@/lib/api";
+import { getCategories, getProducts, getActiveBrands } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
 import Pagination from "@/components/ui/Pagination";
 import ProductGridClient from "@/components/ui/ProductGridClient";
 import PriceRangeFilter from "@/components/ui/PriceRangeFilter";
+import { matchesSpecs, parseSelectedSpecs, specFilters, withFilterSpecs } from "@/lib/spec-filters";
 import AttributeFilter from "@/components/ui/AttributeFilter";
 import BrandFilter from "@/components/ui/BrandFilter";
 import CategoryFilter from "@/components/ui/CategoryFilter";
 import MobileFilterDrawer from "@/components/ui/MobileFilterDrawer";
 import { Search } from "lucide-react";
 import { Suspense } from "react";
+import { permanentRedirect } from "next/navigation";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Svi proizvodi — Keramika i kupatilska oprema",
-  description:
-    "Pregledajte kompletan asortiman keramike i kupatilske opreme — pločice, sanitarije, baterije, kade, tuš kabine, ogledala i nameštaj. Preko 5.000 artikala sa brzom dostavom.",
-  alternates: { canonical: "/proizvodi" },
-  openGraph: {
-    type: "website",
-    title: "Svi proizvodi — Keramika i kupatilska oprema | Neša Komerc Keramika",
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string }> }) {
+  const { q, sort } = await searchParams;
+  if (q?.trim()) return { title: `Pretraga: ${q.trim().slice(0, 60)}`, robots: { index: false, follow: true } };
+  const novo = sort === "novo";
+  return pageMetadata({
+    title: novo ? "Novo u ponudi — Keramika i kupatilska oprema | Neša Komerc Keramika" : "Svi proizvodi — Keramika i kupatilska oprema | Neša Komerc Keramika",
     description:
-      "Kompletan asortiman keramike i kupatilske opreme. Preko 5.000 artikala vodećih brendova sa brzom dostavom.",
-    url: "/proizvodi",
-    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "Svi proizvodi — Neša Komerc Keramika" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Svi proizvodi | Neša Komerc Keramika",
-    description: "Kompletan asortiman keramike i kupatilske opreme — over 5.000 artikala.",
-    images: ["/og-image.jpg"],
-  },
-};
+      "Pločice, sanitarije, baterije, kade, tuš kabine, ogledala i kupatilski nameštaj vodećih brendova. Izaberite kategoriju i poručite uz brzu dostavu širom Srbije.",
+    path: novo ? "/proizvodi?sort=novo" : "/proizvodi",
+  });
+}
 
 const PER_PAGE = 24;
 
@@ -64,14 +58,12 @@ export default async function ProizvodiPage({
     const maxPrice = cena_max ? Number(cena_max) : undefined;
 
     // Fetch all search results + supporting data in parallel
-    const [allSearchRes, brandsRes, attributesRes] = await Promise.all([
+    const [allSearchRes, brandsRes] = await Promise.all([
       getProducts({ search: query, limit: 999 }),
       getActiveBrands(),
-      getAttributes().catch(() => ({ success: true as const, data: [] })),
     ]);
 
-    const allSearchProducts = allSearchRes.data.filter((p) => p.inStock);
-    const attributes = attributesRes.data;
+    const allSearchProducts = withFilterSpecs(allSearchRes.data.filter((p) => p.inStock));
 
     // Build unique categories from search results
     const catMap = new Map<string, { id: string; name: string }>();
@@ -86,42 +78,12 @@ export default async function ProizvodiPage({
     const brandObjects = filteredBrands.map((b) => ({ id: b.id, name: b.name }));
 
     // Parse attribute selections: "AttrName|value,..."
-    const selectedPairs = (atributi?.split(",").filter(Boolean) ?? [])
-      .map((s) => {
-        const idx = s.indexOf("|");
-        if (idx === -1) return null;
-        return { attrName: s.slice(0, idx), value: s.slice(idx + 1) };
-      })
-      .filter((x): x is { attrName: string; value: string } => x !== null);
+    const selectedPairs = parseSelectedSpecs(atributi);
 
-    const selectedByAttrName = new Map<string, string[]>();
-    for (const { attrName, value } of selectedPairs) {
-      if (!selectedByAttrName.has(attrName)) selectedByAttrName.set(attrName, []);
-      selectedByAttrName.get(attrName)!.push(value);
-    }
 
-    // Build attribute options from actual product specs
-    const specByKey = new Map<string, Set<string>>();
-    for (const p of allSearchProducts) {
-      for (const s of p.specifications) {
-        if (!specByKey.has(s.key)) specByKey.set(s.key, new Set());
-        specByKey.get(s.key)!.add(s.value);
-      }
-    }
-    const searchAttributes = attributes
-      .filter((a) => (specByKey.get(a.name)?.size ?? 0) > 0)
-      .map((a) => ({
-        ...a,
-        values: [...(specByKey.get(a.name) ?? [])]
-          .sort((a, b) => a.localeCompare(b, "sr"))
-          .map((v) => ({ id: `${a.id}::${v}`, value: v, sortOrder: 0, attributeId: a.id })),
-      }));
+    const searchAttributes = specFilters(allSearchProducts);
 
-    // Apply filters client-side
-    const matchesAttrFilter = (p: (typeof allSearchProducts)[0]) =>
-      [...selectedByAttrName.entries()].every(([attrName, vals]) =>
-        vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-      );
+    const matchesAttrFilter = (p: (typeof allSearchProducts)[0]) => matchesSpecs(p, selectedPairs);
 
     let filtered = allSearchProducts;
     if (selectedCategoryIds.length) filtered = filtered.filter((p) => p.category && selectedCategoryIds.includes(p.category.id));
@@ -144,20 +106,9 @@ export default async function ProizvodiPage({
     const attrValueCounts: Record<string, Record<string, number>> = {};
     for (const attr of searchAttributes) {
       const otherPairs = selectedPairs.filter((p) => p.attrName !== attr.name);
-      const otherByAttrName = new Map<string, string[]>();
-      for (const { attrName, value } of otherPairs) {
-        if (!otherByAttrName.has(attrName)) otherByAttrName.set(attrName, []);
-        otherByAttrName.get(attrName)!.push(value);
-      }
       let facetBase = allSearchProducts;
       if (selectedCategoryIds.length) facetBase = facetBase.filter((p) => p.category && selectedCategoryIds.includes(p.category.id));
-      if (otherByAttrName.size) {
-        facetBase = facetBase.filter((p) =>
-          [...otherByAttrName.entries()].every(([attrName, vals]) =>
-            vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-          )
-        );
-      }
+      if (otherPairs.length) facetBase = facetBase.filter((p) => matchesSpecs(p, otherPairs));
       if (selectedBrandIds.length) facetBase = facetBase.filter((p) => selectedBrandIds.includes(p.brandId));
       if (minPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) >= minPrice);
       if (maxPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) <= maxPrice);
@@ -312,11 +263,13 @@ export default async function ProizvodiPage({
                     category: p.category?.name ?? "",
                     price: formatPrice(p.salePrice ?? p.price),
                     originalPrice: p.salePrice ? formatPrice(p.price) : undefined,
-                    image: p.images[0] ?? "/images/img4.png",
+                    image: p.images[0] ?? "/images/img4.avif",
+                    badges: p.badges,
                     href: `/proizvodi/${p.category?.slug ?? ""}/${p.slug}`,
                     badge: (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : p.salePrice ? "Akcija" : undefined,
                     stock: p.stock,
                     inStock: p.inStock,
+                    contactOnly: p.contactOnly,
                   }))}
                   total={total}
                   hasActiveFilters={hasActiveFilters}
@@ -363,56 +316,29 @@ export default async function ProizvodiPage({
     );
   }
 
-  // ── Category grid mode ───────────────────────────────────────────────────────
   // ── Novo mode ────────────────────────────────────────────────────────────────
   if (sort === "novo") {
     const selectedBrandIds = brendovi?.split(",").filter(Boolean) ?? [];
     const minPrice = cena_min ? Number(cena_min) : undefined;
     const maxPrice = cena_max ? Number(cena_max) : undefined;
 
-    const selectedPairs = (atributi?.split(",").filter(Boolean) ?? [])
-      .map((s) => { const idx = s.indexOf("|"); return idx === -1 ? null : { attrName: s.slice(0, idx), value: s.slice(idx + 1) }; })
-      .filter((x): x is { attrName: string; value: string } => x !== null);
+    const selectedPairs = parseSelectedSpecs(atributi);
 
-    const selectedByAttrName = new Map<string, string[]>();
-    for (const { attrName, value } of selectedPairs) {
-      if (!selectedByAttrName.has(attrName)) selectedByAttrName.set(attrName, []);
-      selectedByAttrName.get(attrName)!.push(value);
-    }
 
-    const [allNovoRes, brandsRes, attributesRes] = await Promise.all([
+    const [allNovoRes, brandsRes] = await Promise.all([
       getProducts({ sortBy: "newest", limit: 999 }),
       getActiveBrands(),
-      getAttributes().catch(() => ({ success: true as const, data: [] })),
     ]);
 
-    const allNovoProducts = allNovoRes.data.filter((p) => p.inStock);
-    const attributes = attributesRes.data;
+    const allNovoProducts = withFilterSpecs(allNovoRes.data.filter((p) => p.inStock));
 
     const novoBrandIds = new Set(allNovoProducts.map((p) => p.brandId));
     const filteredBrands = brandsRes.data.filter((b) => novoBrandIds.has(b.id));
     const brandObjects = filteredBrands.map((b) => ({ id: b.id, name: b.name }));
 
-    const specByKey = new Map<string, Set<string>>();
-    for (const p of allNovoProducts) {
-      for (const s of p.specifications) {
-        if (!specByKey.has(s.key)) specByKey.set(s.key, new Set());
-        specByKey.get(s.key)!.add(s.value);
-      }
-    }
-    const novoAttributes = attributes
-      .filter((a) => (specByKey.get(a.name)?.size ?? 0) > 0)
-      .map((a) => ({
-        ...a,
-        values: [...(specByKey.get(a.name) ?? [])]
-          .sort((a, b) => a.localeCompare(b, "sr"))
-          .map((v) => ({ id: `${a.id}::${v}`, value: v, sortOrder: 0, attributeId: a.id })),
-      }));
+    const novoAttributes = specFilters(allNovoProducts);
 
-    const matchesAttrFilter = (p: (typeof allNovoProducts)[0]) =>
-      [...selectedByAttrName.entries()].every(([attrName, vals]) =>
-        vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-      );
+    const matchesAttrFilter = (p: (typeof allNovoProducts)[0]) => matchesSpecs(p, selectedPairs);
 
     let filtered = allNovoProducts;
     if (selectedPairs.length) filtered = filtered.filter(matchesAttrFilter);
@@ -428,19 +354,8 @@ export default async function ProizvodiPage({
     const attrValueCounts: Record<string, Record<string, number>> = {};
     for (const attr of novoAttributes) {
       const otherPairs = selectedPairs.filter((p) => p.attrName !== attr.name);
-      const otherByAttrName = new Map<string, string[]>();
-      for (const { attrName, value } of otherPairs) {
-        if (!otherByAttrName.has(attrName)) otherByAttrName.set(attrName, []);
-        otherByAttrName.get(attrName)!.push(value);
-      }
       let facetBase = allNovoProducts;
-      if (otherByAttrName.size) {
-        facetBase = facetBase.filter((p) =>
-          [...otherByAttrName.entries()].every(([attrName, vals]) =>
-            vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-          )
-        );
-      }
+      if (otherPairs.length) facetBase = facetBase.filter((p) => matchesSpecs(p, otherPairs));
       if (selectedBrandIds.length) facetBase = facetBase.filter((p) => selectedBrandIds.includes(p.brandId));
       if (minPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) >= minPrice);
       if (maxPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) <= maxPrice);
@@ -519,11 +434,13 @@ export default async function ProizvodiPage({
                   category: p.category?.name ?? "",
                   price: formatPrice(p.salePrice ?? p.price),
                   originalPrice: p.salePrice ? formatPrice(p.price) : undefined,
-                  image: p.images[0] ?? "/images/img4.png",
+                  image: p.images[0] ?? "/images/img4.avif",
+                  badges: p.badges,
                   href: `/proizvodi/${p.category?.slug ?? ""}/${p.slug}`,
                   badge: (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : p.salePrice ? "Akcija" : undefined,
                   stock: p.stock,
                   inStock: p.inStock,
+                  contactOnly: p.contactOnly,
                 }))}
                 total={total}
                 hasActiveFilters={hasActiveFilters}
@@ -546,171 +463,10 @@ export default async function ProizvodiPage({
     );
   }
 
-  // ── Brand mode ───────────────────────────────────────────────────────────────
-  if (brendovi && query.length < 2) {
-    const selectedBrandIds = brendovi.split(",").filter(Boolean);
-    const minPrice = cena_min ? Number(cena_min) : undefined;
-    const maxPrice = cena_max ? Number(cena_max) : undefined;
-
-    const selectedPairs = (atributi?.split(",").filter(Boolean) ?? [])
-      .map((s) => { const idx = s.indexOf("|"); return idx === -1 ? null : { attrName: s.slice(0, idx), value: s.slice(idx + 1) }; })
-      .filter((x): x is { attrName: string; value: string } => x !== null);
-    const selectedByAttrName = new Map<string, string[]>();
-    for (const { attrName, value } of selectedPairs) {
-      if (!selectedByAttrName.has(attrName)) selectedByAttrName.set(attrName, []);
-      selectedByAttrName.get(attrName)!.push(value);
-    }
-
-    const [allBrandRes, brandsRes, attributesRes] = await Promise.all([
-      getProducts({ limit: 9999 }),
-      getActiveBrands(),
-      getAttributes().catch(() => ({ success: true as const, data: [] })),
-    ]);
-
-    const allBrandProducts = allBrandRes.data.filter((p) => p.inStock && selectedBrandIds.includes(p.brandId));
-    const brand = brandsRes.data.find((b) => b.id === selectedBrandIds[0]);
-    const attributes = attributesRes.data;
-
-    const specByKey = new Map<string, Set<string>>();
-    for (const p of allBrandProducts) {
-      for (const s of p.specifications) {
-        if (!specByKey.has(s.key)) specByKey.set(s.key, new Set());
-        specByKey.get(s.key)!.add(s.value);
-      }
-    }
-    const brandAttributes = attributes
-      .filter((a) => (specByKey.get(a.name)?.size ?? 0) > 0)
-      .map((a) => ({
-        ...a,
-        values: [...(specByKey.get(a.name) ?? [])]
-          .sort((a, b) => a.localeCompare(b, "sr"))
-          .map((v) => ({ id: `${a.id}::${v}`, value: v, sortOrder: 0, attributeId: a.id })),
-      }));
-
-    const matchesAttrFilter = (p: (typeof allBrandProducts)[0]) =>
-      [...selectedByAttrName.entries()].every(([attrName, vals]) =>
-        vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-      );
-
-    let filtered = allBrandProducts;
-    if (selectedPairs.length) filtered = filtered.filter(matchesAttrFilter);
-    if (minPrice !== undefined) filtered = filtered.filter((p) => parseFloat(p.price) >= minPrice);
-    if (maxPrice !== undefined) filtered = filtered.filter((p) => parseFloat(p.price) <= maxPrice);
-
-    const effectivePrice = (p: (typeof filtered)[0]) => parseFloat(p.salePrice ?? p.price);
-    if (sort === "cena_asc") filtered = [...filtered].sort((a, b) => effectivePrice(a) - effectivePrice(b));
-    else if (sort === "cena_desc") filtered = [...filtered].sort((a, b) => effectivePrice(b) - effectivePrice(a));
-    else if (sort === "naziv_asc") filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name, "sr"));
-    else if (sort === "naziv_desc") filtered = [...filtered].sort((a, b) => b.name.localeCompare(a.name, "sr"));
-
-    const total = filtered.length;
-    const totalPages = Math.ceil(total / perPage) || 1;
-    const products = filtered.slice((currentPage - 1) * perPage, currentPage * perPage);
-
-    const attrValueCounts: Record<string, Record<string, number>> = {};
-    for (const attr of brandAttributes) {
-      const otherPairs = selectedPairs.filter((p) => p.attrName !== attr.name);
-      const otherByAttrName = new Map<string, string[]>();
-      for (const { attrName, value } of otherPairs) {
-        if (!otherByAttrName.has(attrName)) otherByAttrName.set(attrName, []);
-        otherByAttrName.get(attrName)!.push(value);
-      }
-      let facetBase = allBrandProducts;
-      if (otherByAttrName.size) {
-        facetBase = facetBase.filter((p) =>
-          [...otherByAttrName.entries()].every(([attrName, vals]) =>
-            vals.some((v) => p.specifications.some((s) => s.key === attrName && s.value === v))
-          )
-        );
-      }
-      if (minPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) >= minPrice);
-      if (maxPrice !== undefined) facetBase = facetBase.filter((p) => parseFloat(p.price) <= maxPrice);
-      const groupCounts: Record<string, number> = {};
-      const seen = new Set<string>();
-      for (const p of facetBase) {
-        for (const spec of p.specifications) {
-          if (spec.key === attr.name) {
-            const uid = `${p.id}::${spec.value}`;
-            if (!seen.has(uid)) { seen.add(uid); groupCounts[spec.value] = (groupCounts[spec.value] ?? 0) + 1; }
-          }
-        }
-      }
-      attrValueCounts[attr.id] = groupCounts;
-    }
-
-    const selectedAttrEncoded = selectedPairs.map(({ attrName, value }) => `${attrName}|${value}`);
-    const selectedEncodedSet = new Set(selectedAttrEncoded);
-    const facetedAttributes = brandAttributes
-      .map((a) => ({ ...a, values: a.values.filter((v) => selectedEncodedSet.has(`${a.name}|${v.value}`) || (attrValueCounts[a.id]?.[v.value] ?? 0) > 0) }))
-      .filter((a) => a.values.length > 0);
-
-    const hasActiveFilters = selectedAttrEncoded.length > 0 || !!cena_min || !!cena_max;
-
-    const buildBrandHref = (p: number) => {
-      const params = new URLSearchParams();
-      params.set("brendovi", brendovi);
-      params.set("stranica", String(p));
-      if (selectedAttrEncoded.length) params.set("atributi", selectedAttrEncoded.join(","));
-      if (cena_min) params.set("cena_min", cena_min);
-      if (cena_max) params.set("cena_max", cena_max);
-      if (sort && sort !== "popularnost") params.set("sort", sort);
-      if (per_page) params.set("per_page", per_page);
-      return `/proizvodi?${params.toString()}`;
-    };
-
-    return (
-      <div className="min-h-screen" style={{ backgroundColor: "#fafafa" }}>
-        <div className="pt-28 pb-8" style={{ background: "linear-gradient(to right, #e11d1b, #f97316)" }}>
-          <Wrapper>
-            <div className="flex items-center gap-2 text-xs mb-6" style={{ color: "rgba(255,255,255,0.6)" }}>
-              <Link href="/" className="hover:text-white transition-colors duration-150">Početna</Link>
-              <span>/</span>
-              <Link href="/nasi-brendovi" className="hover:text-white transition-colors duration-150">Naši brendovi</Link>
-              <span>/</span>
-              <span className="text-white">{brand?.name ?? "Brend"}</span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2">{brand?.name ?? "Brend"}</h1>
-            <p className="text-sm" style={{ color: "rgba(255,255,255,0.7)" }}>{total} proizvoda</p>
-          </Wrapper>
-        </div>
-        <div className="pt-10 pb-16">
-          <Wrapper>
-            <div className="flex gap-12">
-              <aside className="hidden min-[1330px]:flex w-56 shrink-0 flex-col gap-0 pt-[49px]">
-                <Suspense><PriceRangeFilter /></Suspense>
-                <Suspense><AttributeFilter attributes={facetedAttributes} selectedValues={selectedAttrEncoded} countsPerAttr={attrValueCounts} /></Suspense>
-              </aside>
-              <ProductGridClient
-                products={products.map((p) => ({
-                  id: p.id,
-                  name: p.name,
-                  category: p.category?.name ?? "",
-                  price: formatPrice(p.salePrice ?? p.price),
-                  originalPrice: p.salePrice ? formatPrice(p.price) : undefined,
-                  image: p.images[0] ?? "/images/img4.png",
-                  href: `/proizvodi/${p.category?.slug ?? ""}/${p.slug}`,
-                  badge: (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : p.salePrice ? "Akcija" : undefined,
-                  stock: p.stock,
-                  inStock: p.inStock,
-                }))}
-                total={total}
-                hasActiveFilters={hasActiveFilters}
-                resetHref={`/proizvodi?brendovi=${brendovi}`}
-                filterTrigger={
-                  <MobileFilterDrawer>
-                    <Suspense key="price"><PriceRangeFilter /></Suspense>
-                    <Suspense key="attr"><AttributeFilter attributes={facetedAttributes} selectedValues={selectedAttrEncoded} countsPerAttr={attrValueCounts} /></Suspense>
-                  </MobileFilterDrawer>
-                }
-                pagination={
-                  <Pagination currentPage={currentPage} totalPages={totalPages} buildHref={buildBrandHref} />
-                }
-              />
-            </div>
-          </Wrapper>
-        </div>
-      </div>
-    );
+  // Stara adresa brenda; preusmerava je već proxy.ts, ovo važi samo kad provera adrese ne uspe
+  if (brendovi) {
+    const brand = (await getActiveBrands()).data.find((b) => b.id === brendovi.split(",")[0]);
+    if (brand) permanentRedirect(`/brend/${brand.slug}`);
   }
 
   // ── Category grid mode ───────────────────────────────────────────────────────
@@ -736,7 +492,7 @@ export default async function ProizvodiPage({
         <Wrapper>
           <div className="grid grid-cols-3 max-[767px]:grid-cols-2 max-[479px]:grid-cols-1 gap-4">
             {categories.map((cat) => {
-              const image = cat.imageUrl ?? "/images/img4.png";
+              const image = cat.imageUrl ?? "/images/img4.avif";
               return (
                 <Link
                   key={cat.slug}

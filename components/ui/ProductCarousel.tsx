@@ -5,6 +5,7 @@ import Link from "next/link";
 import Autoplay from "embla-carousel-autoplay";
 import Wrapper from "@/components/layout/Wrapper";
 import ProductCard from "@/components/ui/ProductCard";
+import type { ApiBadge } from "@/lib/api";
 import {
   Carousel,
   CarouselContent,
@@ -22,7 +23,9 @@ export interface CarouselItemData {
   image: string;
   stock: number;
   inStock?: boolean;
+  contactOnly?: boolean;
   badge?: string;
+  badges?: ApiBadge[];
   href: string;
 }
 
@@ -79,15 +82,18 @@ export default function ProductCarousel({
             </div>
           </div>
 
-          <CarouselContent className="-ml-4 md:-ml-5">
+          <CarouselContent className="-ml-3 sm:-ml-4 md:-ml-5">
             {items.map((item) => (
-              <CarouselItem key={item.id} className="pl-4 md:pl-5 basis-4/5 sm:basis-1/2 md:basis-1/3 lg:basis-1/4">
+              <CarouselItem key={item.id} className="pl-3 sm:pl-4 md:pl-5 basis-1/2 md:basis-1/3 lg:basis-1/4">
                 <ProductCard
                   product={{ id: item.id, name: item.name, category: item.category, price: item.price, originalPrice: item.originalPrice, image: item.image }}
+                  className="h-full"
                   href={item.href}
                   badge={item.badge}
+                  badges={item.badges}
                   stock={item.stock}
                   inStock={item.inStock}
+                  contactOnly={item.contactOnly}
                 />
               </CarouselItem>
             ))}

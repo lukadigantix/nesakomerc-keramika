@@ -1,31 +1,54 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import Wrapper from "@/components/layout/Wrapper";
 import { MapPin, Phone, Mail } from "lucide-react";
 import { Map, MapMarker, MarkerContent } from "@/components/ui/map";
 import ContactForm from "@/components/ui/ContactForm";
+import { getFooterSettings, getWorkingHoursDisplay } from "@/lib/api";
+import { hoursText, telHref } from "@/lib/site-contact";
 
-export const metadata = {
-  title: "Kontakt — Javite nam se, tu smo za vas",
-  description:
-    "Kontaktirajte Neša Komerc Keramika u Svilajncu. Telefon: +381 35 8814 077, email: office@nesa-komerc.com. Radno vreme: Pon–Pet 08–17h, Sub 09–14h. Stevana Sinđelića 309, Svilajnac.",
-  alternates: { canonical: "/kontakt" },
-  openGraph: {
-    type: "website",
-    title: "Kontakt | Neša Komerc Keramika",
-    description:
-      "Posetite nas u Svilajncu ili nas kontaktirajte telefonom i emailom. Radno vreme i lokacija na mapi.",
-    url: "/kontakt",
-    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "Kontakt — Neša Komerc Keramika" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Kontakt | Neša Komerc Keramika",
-    description: "Posetite nas u Svilajncu ili nas kontaktirajte telefonom i emailom.",
-    images: ["/og-image.jpg"],
-  },
-};
+const SECOND_PHONE = "+381 35 8814 099";
 
-export default function KontaktPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  const [{ data: contact }, { data: hours }] = await Promise.all([getFooterSettings(), getWorkingHoursDisplay()]);
+  const details = [
+    contact.phone && `Telefon: ${contact.phone}`,
+    contact.email && `Email: ${contact.email}`,
+    hoursText(hours) && `Radno vreme: ${hoursText(hours)}`,
+    [contact.street, contact.city].filter(Boolean).join(", "),
+  ].filter(Boolean).join(". ");
+
+  return {
+    title: "Kontakt — Javite nam se, tu smo za vas",
+    description: `Kontaktirajte Neša Komerc Keramika u Svilajncu. ${details}.`,
+    alternates: { canonical: "/kontakt" },
+    openGraph: {
+      type: "website",
+      title: "Kontakt | Neša Komerc Keramika",
+      description:
+        "Posetite nas u Svilajncu ili nas kontaktirajte telefonom i emailom. Radno vreme i lokacija na mapi.",
+      url: "/kontakt",
+      images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "Kontakt — Neša Komerc Keramika" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Kontakt | Neša Komerc Keramika",
+      description: "Posetite nas u Svilajncu ili nas kontaktirajte telefonom i emailom.",
+      images: ["/og-image.jpg"],
+    },
+  };
+}
+
+export default async function KontaktPage() {
+  const { data: contact } = await getFooterSettings();
+  // Podatak koji je u panelu prazan ne prikazuje se
+  const details = [
+    { label: "Telefon", Icon: Phone, lines: contact.phone ? [contact.phone, SECOND_PHONE] : [] },
+    { label: "Email", Icon: Mail, lines: [contact.email] },
+    { label: "Adresa", Icon: MapPin, lines: [contact.street, contact.city] },
+  ].map((d) => ({ ...d, lines: d.lines.filter(Boolean) })).filter((d) => d.lines.length);
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#fafafa" }}>
       {/* Hero */}
@@ -53,69 +76,35 @@ export default function KontaktPage() {
 
               {/* Mobile: horizontal list */}
               <div className="divide-y divide-zinc-100 lg:hidden">
-                <div className="flex items-center gap-4 px-6 py-5">
-                  <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
-                    <Phone size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
+                {details.map(({ label, Icon, lines }) => (
+                  <div key={label} className="flex items-center gap-4 px-6 py-5">
+                    <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
+                      <Icon size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-0.5">{label}</p>
+                      <p className="text-sm font-medium text-zinc-800">{lines[0]}</p>
+                      {lines[1] && <p className="text-xs text-zinc-400">{lines[1]}</p>}
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-0.5">Telefon</p>
-                    <p className="text-sm font-medium text-zinc-800">+381 35 8814 077</p>
-                    <p className="text-xs text-zinc-400">+381 35 8814 099</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4 px-6 py-5">
-                  <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
-                    <Mail size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-0.5">Email</p>
-                    <p className="text-sm font-medium text-zinc-800">office@nesa-komerc.com</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4 px-6 py-5">
-                  <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
-                    <MapPin size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-0.5">Adresa</p>
-                    <p className="text-sm font-medium text-zinc-800">Stevana Sinđelića 309</p>
-                    <p className="text-xs text-zinc-400">Svilajnac, Srbija</p>
-                  </div>
-                </div>
+                ))}
               </div>
 
-              {/* Desktop: 3-column grid */}
+              {/* Desktop: columns */}
               <div className="hidden lg:block px-6 py-6 border-b border-zinc-100">
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="flex flex-col items-center text-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
-                      <Phone size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
+                <div className="grid grid-flow-col auto-cols-fr divide-x divide-zinc-100">
+                  {details.map(({ label, Icon, lines }) => (
+                    <div key={label} className="flex flex-col items-center text-center gap-3 px-2">
+                      <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
+                        <Icon size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-1">{label}</p>
+                        <p className="text-sm font-medium text-zinc-800 wrap-anywhere">{lines[0]}</p>
+                        {lines[1] && <p className="text-xs text-zinc-400">{lines[1]}</p>}
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-1">Telefon</p>
-                      <p className="text-sm font-medium text-zinc-800">+381 35 8814 077</p>
-                      <p className="text-xs text-zinc-400">+381 35 8814 099</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-center text-center gap-3 border-x border-zinc-100 px-4">
-                    <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
-                      <Mail size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-1">Email</p>
-                      <p className="text-sm font-medium text-zinc-800 break-all">office@nesa-komerc.com</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-center text-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-zinc-50 flex items-center justify-center shrink-0">
-                      <MapPin size={16} strokeWidth={1.8} style={{ color: "#e11d1b" }} />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-1">Adresa</p>
-                      <p className="text-sm font-medium text-zinc-800">Stevana Sinđelića 309</p>
-                      <p className="text-xs text-zinc-400">Svilajnac, Srbija</p>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -126,7 +115,7 @@ export default function KontaktPage() {
                     <MarkerContent>
                       <div className="flex flex-col items-center">
                         <div className="bg-white rounded-xl shadow-lg p-1.5 border border-zinc-100">
-                          <img src="/logo.png" alt="Nesa Komerc" className="h-8 w-auto" />
+                          <img src="/logo.avif" alt="Nesa Komerc" className="h-8 w-auto" />
                         </div>
                       </div>
                     </MarkerContent>
@@ -137,9 +126,9 @@ export default function KontaktPage() {
             </div>
 
             {/* Right box — form */}
-            <div className="w-full lg:w-1/2 rounded-2xl shadow-sm border border-zinc-100 p-6 sm:p-10 flex flex-col justify-center bg-white">
+            <div id="poruka" className="w-full lg:w-1/2 scroll-mt-28 rounded-2xl shadow-sm border border-zinc-100 p-6 sm:p-10 flex flex-col justify-center bg-white">
               <h2 className="text-xl font-bold text-zinc-950 mb-6">Pošaljite nam poruku</h2>
-              <ContactForm />
+              <Suspense><ContactForm /></Suspense>
             </div>
 
           </div>
@@ -163,20 +152,24 @@ export default function KontaktPage() {
                 </p>
               </div>
               <div className="flex items-center gap-3 mt-auto">
+                {contact.email && (
                 <a
-                  href="mailto:office@nesa-komerc.com"
+                  href={`mailto:${contact.email}`}
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-full border border-zinc-200 text-sm font-medium text-zinc-600 hover:bg-zinc-50 transition-colors duration-150"
                 >
                   <Mail size={14} strokeWidth={1.8} />
                   Email
                 </a>
+                )}
+                {contact.phone && (
                 <a
-                  href="tel:+381358814077"
+                  href={telHref(contact.phone)}
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-full border border-zinc-200 text-sm font-medium text-zinc-600 hover:bg-zinc-50 transition-colors duration-150"
                 >
                   <Phone size={14} strokeWidth={1.8} />
                   Pozovite
                 </a>
+                )}
               </div>
             </div>
 
@@ -237,7 +230,7 @@ export default function KontaktPage() {
             <MarkerContent>
               <div className="flex flex-col items-center">
                 <div className="bg-white rounded-xl shadow-lg p-1.5 border border-zinc-100">
-                  <img src="/logo.png" alt="Nesa Komerc" className="h-8 w-auto" />
+                  <img src="/logo.avif" alt="Nesa Komerc" className="h-8 w-auto" />
                 </div>
               </div>
             </MarkerContent>

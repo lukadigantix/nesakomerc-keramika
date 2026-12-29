@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { StickerImages, StickerPills } from "@/components/ui/StickerBadges";
 import { notFound } from "next/navigation";
-import { Truck, RefreshCw, ShieldCheck } from "lucide-react";
+import { MapPin, Truck, RefreshCw, ShieldCheck } from "lucide-react";
 import Wrapper from "@/components/layout/Wrapper";
 import ProductGallery from "@/components/ui/ProductGallery";
 import ProductTabs from "@/components/ui/ProductTabs";
@@ -9,6 +10,8 @@ import WishlistButton from "@/components/ui/WishlistButton";
 import ProductCarousel from "@/components/ui/ProductCarousel";
 import { getProductBySlug, getProductById, getProducts, getProductRecommended } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
+import JsonLd from "@/components/JsonLd";
+import { absoluteUrl, autoSeo, breadcrumbLd, pageMetadata, plainText, RETURN_POLICY_LD, SITE_URL, validGtin } from "@/lib/seo";
 import { Suspense } from "react";
 import Loading from "./loading";
 
@@ -24,9 +27,11 @@ async function RecommendedProducts({ productId, kategorijaSlug, categoryName, ex
         price: formatPrice(p.salePrice ?? p.price),
         originalPrice: p.salePrice ? formatPrice(p.price) : undefined,
         badge: (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : p.salePrice ? "Akcija" : undefined,
-        image: p.images[0] ?? "/images/img4.png",
+        image: p.images[0] ?? "/images/img4.avif",
+        badges: p.badges,
         stock: p.stock,
         inStock: p.inStock,
+        contactOnly: p.contactOnly,
         href: `/proizvodi/${p.category?.slug ?? kategorijaSlug}/${p.slug}`,
       }))}
       subtitle="Izdvajamo"
@@ -37,39 +42,17 @@ async function RecommendedProducts({ productId, kategorijaSlug, categoryName, ex
   );
 }
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://nesakomerckeramika.rs";
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ kategorija: string; id: string }>;
-}) {
+export async function generateMetadata({ params }: { params: Promise<{ kategorija: string; id: string }> }) {
   const { kategorija, id } = await params;
   try {
     const { data: product } = await getProductBySlug(id);
-    const rawDescription = product.shortDescription ?? product.description?.replace(/<[^>]*>/g, "").slice(0, 155) ?? product.name;
-    const description = `${rawDescription} — Kupite online uz brzu dostavu širom Srbije.`;
-    const image = product.images[0] ?? `${siteUrl}/og-image.jpg`;
-    const productUrl = `/proizvodi/${kategorija}/${product.slug}`;
-
-    return {
-      title: `${product.name} — ${product.category?.name ?? "Keramika"}`,
-      description,
-      alternates: { canonical: productUrl },
-      openGraph: {
-        type: "website",
-        title: `${product.name} | Neša Komerc Keramika`,
-        description,
-        url: productUrl,
-        images: [{ url: image, width: 800, height: 800, alt: product.name }],
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: `${product.name} | Neša Komerc Keramika`,
-        description,
-        images: [image],
-      },
-    };
+    const auto = autoSeo("product", { name: product.name, category: product.category?.name, description: product.shortDescription || product.description });
+    return pageMetadata({
+      title: product.seoTitle || auto.title,
+      description: product.seoDescription || auto.description,
+      path: `/proizvodi/${product.category?.slug ?? kategorija}/${product.slug}`,
+      image: product.images[0],
+    });
   } catch {
     return {};
   }
@@ -128,9 +111,11 @@ async function ProizvodPageContent({
 
   const gallery = product.images.length > 0
     ? product.images
-    : ["/images/img4.png", "/images/img4.png", "/images/img4.png", "/images/img4.png"];
+    : ["/images/img4.avif", "/images/img4.avif", "/images/img4.avif", "/images/img4.avif"];
 
   const formattedPrice = formatPrice(product.price);
+  // Bez cene transporta nema kurira, ni ovde ni u korpi
+  const noDelivery = product.pickupOnly || product.shippingPrice === null;
   const activeSpecialPrice = product.clearancePrice ?? product.salePrice;
   const formattedSalePrice = activeSpecialPrice ? formatPrice(activeSpecialPrice) : null;
   const activeDiscountPercent = (product.clearanceDiscountPercent ?? 0) > 0
@@ -149,39 +134,44 @@ async function ProizvodPageContent({
     ...product.specifications.map((s) => [s.key, s.value] as [string, string]),
   ];
 
+  const productPath = `/proizvodi/${category.slug}/${product.slug}`;
+  const effectivePrice = parseFloat(activeSpecialPrice ?? product.price);
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
+    "@id": `${absoluteUrl(productPath)}#proizvod`,
     name: product.name,
-    image: gallery,
-    description: product.shortDescription ?? product.description?.replace(/<[^>]*>/g, "") ?? product.name,
-    sku: product.sku,
+    ...(product.images.length && { image: product.images }),
+    description: product.seoDescription || plainText(product.shortDescription || product.description) || product.name,
+    ...(product.sku && { sku: product.sku }),
+    gtin: validGtin(product.specifications.find((s) => s.key.trim().toUpperCase() === "EAN")?.value),
+    category: category.name,
     ...(product.brand && { brand: { "@type": "Brand", name: product.brand.name } }),
-    offers: {
-      "@type": "Offer",
-      url: `${siteUrl}/proizvodi/${kategorija}/${product.slug}`,
-      priceCurrency: "RSD",
-      price: parseFloat(product.clearancePrice ?? product.salePrice ?? product.price).toFixed(2),
-      availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      seller: { "@type": "Organization", name: "Neša Komerc Keramika" },
-    },
+    // Bez cene nema ponude: Google cenu 0 smatra greškom
+    ...(effectivePrice > 0 && {
+      offers: {
+        "@type": "Offer",
+        url: absoluteUrl(productPath),
+        priceCurrency: "RSD",
+        price: effectivePrice.toFixed(2),
+        ...(product.saleEndsAt && product.salePrice && !product.clearancePrice && { priceValidUntil: product.saleEndsAt.slice(0, 10) }),
+        itemCondition: "https://schema.org/NewCondition",
+        availability: product.contactOnly ? "https://schema.org/InStoreOnly" : product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        seller: { "@id": `${SITE_URL}/#organization` },
+        hasMerchantReturnPolicy: RETURN_POLICY_LD,
+      },
+    }),
   };
-
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Početna", item: siteUrl },
-      { "@type": "ListItem", position: 2, name: "Svi proizvodi", item: `${siteUrl}/proizvodi` },
-      { "@type": "ListItem", position: 3, name: category.name, item: `${siteUrl}/proizvodi/${kategorija}` },
-      { "@type": "ListItem", position: 4, name: product.name, item: `${siteUrl}/proizvodi/${kategorija}/${product.slug}` },
-    ],
-  };
+  const breadcrumbJsonLd = breadcrumbLd([
+    { name: "Početna", path: "/" },
+    { name: "Svi proizvodi", path: "/proizvodi" },
+    { name: category.name, path: `/proizvodi/${category.slug}` },
+    { name: product.name, path: productPath },
+  ]);
 
   return (
     <div className="pt-30 sm:pt-28 min-h-screen">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
+      <JsonLd data={[productJsonLd, breadcrumbJsonLd]} />
       <Wrapper>
         {/* Breadcrumb */}
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mb-6 sm:mb-8">
@@ -212,6 +202,12 @@ async function ProizvodPageContent({
               <h1 className="text-2xl sm:text-3xl font-bold text-zinc-950 leading-tight">
                 {product.name}
               </h1>
+              {(product.badges ?? []).some((b) => b.badgeUrl || b.code !== "akcija") && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <StickerPills badges={product.badges} hasDiscount />
+                  <StickerImages badges={product.badges} />
+                </div>
+              )}
               {product.shortDescription && (
                 <p className="mt-3 text-sm text-zinc-500 leading-relaxed">
                   {product.shortDescription}
@@ -248,7 +244,12 @@ async function ProizvodPageContent({
               </div>
               <div className="flex justify-between items-center py-1.5 sm:py-1">
                 <span className="text-sm text-zinc-400">Dostupnost</span>
-                {product.stock > 0 ? (
+                {product.contactOnly ? (
+                  <span className="flex items-center gap-2 text-sm font-semibold text-zinc-500">
+                    <span className="w-2 h-2 rounded-full bg-zinc-300 shrink-0" />
+                    Na upit
+                  </span>
+                ) : product.stock > 0 ? (
                   <span className="flex items-center gap-2 text-sm font-semibold text-emerald-600">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                     Na stanju · {product.stock} kom
@@ -274,12 +275,12 @@ async function ProizvodPageContent({
               {product.brand && (
                 <div className="flex justify-between items-center py-1.5 sm:py-1">
                   <span className="text-sm text-zinc-400">Brend</span>
-                  <span className="text-sm font-semibold text-zinc-950">{product.brand.name}</span>
+                  <Link href={`/brend/${product.brand.slug}`} className="text-sm font-semibold text-zinc-950 hover:underline">{product.brand.name}</Link>
                 </div>
               )}
               <div className="flex justify-between items-center py-1.5 sm:py-1">
                 <span className="text-sm text-zinc-400">Isporuka</span>
-                <span className="text-sm font-semibold text-zinc-950">2 — 5 radnih dana</span>
+                <span className="text-sm font-semibold text-zinc-950">{product.pickupOnly ? "Samo lično preuzimanje" : product.deliveryTime ?? "2 — 5 radnih dana"}</span>
               </div>
             </div>
 
@@ -312,6 +313,7 @@ async function ProizvodPageContent({
               })}
               stock={product.stock}
               inStock={product.inStock}
+              contactOnly={product.contactOnly}
               productId={product.id}
             />
 
@@ -336,11 +338,23 @@ async function ProizvodPageContent({
             <div className="hidden lg:block h-12" />
             <div className="flex flex-col" style={{ borderTop: "1px solid #e4e4e7" }}>
             {[
-              {
-                icon: <Truck size={40} strokeWidth={1.4} />,
-                title: "Besplatna dostava",
-                text: "Za sve narudžbine iznad 6.000 RSD na teritoriji Srbije",
-              },
+              noDelivery
+                ? {
+                    icon: <MapPin size={40} strokeWidth={1.4} />,
+                    title: "Samo lično preuzimanje",
+                    text: product.contactOnly
+                      ? "Ovaj artikal ne šaljemo, preuzimate ga lično kod nas."
+                      : "Ovaj artikal ne šaljemo. Poručite ga preko sajta i preuzmite ga lično kod nas.",
+                  }
+                : {
+                    icon: <Truck size={40} strokeWidth={1.4} />,
+                    title: product.shippingPrice == null
+                      ? "Dostava na adresu"
+                      : product.shippingPrice === 0 ? "Besplatna dostava" : `Dostava ${formatPrice(product.shippingPrice)}`,
+                    text: product.shippingPrice == null
+                      ? "Cenu dostave vidite u korpi, pre poručivanja"
+                      : product.shippingPrice === 0 ? "Na teritoriji Srbije" : "Po komadu, sa PDV-om, na teritoriji Srbije",
+                  },
               {
                 icon: <RefreshCw size={40} strokeWidth={1.4} />,
                 title: "Povrat u roku od 14 dana",
@@ -380,9 +394,11 @@ async function ProizvodPageContent({
             price: formatPrice(p.clearancePrice ?? p.salePrice ?? p.price),
             originalPrice: (p.clearancePrice || p.salePrice) ? formatPrice(p.price) : undefined,
             badge: (p.clearanceDiscountPercent ?? 0) > 0 ? `−${p.clearanceDiscountPercent}%` : (p.saleDiscountPercent ?? 0) > 0 ? `−${p.saleDiscountPercent}%` : (p.clearancePrice || p.salePrice) ? "Akcija" : undefined,
-            image: p.images[0] ?? "/images/img4.png",
+            image: p.images[0] ?? "/images/img4.avif",
+            badges: p.badges,
             stock: p.stock,
             inStock: p.inStock,
+            contactOnly: p.contactOnly,
             href: `/proizvodi/${p.category?.slug ?? kategorija}/${p.slug}`,
           }))}
           subtitle={category.name}

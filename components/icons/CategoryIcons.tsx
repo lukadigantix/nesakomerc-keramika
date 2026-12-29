@@ -1,5 +1,7 @@
+import { Accessibility, CookingPot, PaintRoller, Waves, Wind, Wrench } from "lucide-react";
+
 type IconProps = {
-  size?: number;
+  size?: number | string;
   strokeWidth?: number;
   className?: string;
 };
@@ -161,3 +163,105 @@ export function AccessoriesIcon({ size = 24, strokeWidth = 1.5, className = "" }
     </svg>
   );
 }
+
+const svg = ({ size = 24, strokeWidth = 1.5, className = "" }: IconProps) => ({
+  width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, className,
+});
+
+// Bojleri — bojler sa termometrom i priključcima
+export function BoilerIcon(props: IconProps) {
+  return (
+    <svg {...svg(props)}>
+      <rect x="6" y="2" width="12" height="17" rx="4" />
+      <circle cx="12" cy="13" r="2" />
+      <line x1="10" y1="6" x2="14" y2="6" />
+      <line x1="9.5" y1="19" x2="9.5" y2="22" />
+      <line x1="14.5" y1="19" x2="14.5" y2="22" />
+    </svg>
+  );
+}
+
+// Kupatilska oprema — rukohvat
+export function GrabBarIcon(props: IconProps) {
+  return (
+    <svg {...svg(props)}>
+      <circle cx="4.5" cy="8" r="2.5" />
+      <circle cx="19.5" cy="8" r="2.5" />
+      <path d="M4.5 10.5 L4.5 13 Q4.5 17 8.5 17 L15.5 17 Q19.5 17 19.5 13 L19.5 10.5" />
+    </svg>
+  );
+}
+
+// Oprema za kupatilo — korpa za veš
+export function LaundryBasketIcon(props: IconProps) {
+  return (
+    <svg {...svg(props)}>
+      <rect x="4" y="4" width="16" height="3" rx="1" />
+      <path d="M5 7 L6.5 20 Q6.6 21 7.6 21 L16.4 21 Q17.4 21 17.5 20 L19 7" />
+      <line x1="9.5" y1="11" x2="10" y2="17" />
+      <line x1="14.5" y1="11" x2="14" y2="17" />
+    </svg>
+  );
+}
+
+// Vodokotlići — taster sa dva dugmeta
+export function FlushPlateIcon(props: IconProps) {
+  return (
+    <svg {...svg(props)}>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <circle cx="9.5" cy="12" r="3.5" />
+      <circle cx="17" cy="12" r="1.8" />
+    </svg>
+  );
+}
+
+// Tuševi — tuš ruža sa kapima
+export function ShowerHeadIcon(props: IconProps) {
+  return (
+    <svg {...svg(props)}>
+      <path d="M12 2 L12 6" />
+      <path d="M4 12 Q4 6 12 6 Q20 6 20 12 Z" />
+      <line x1="7" y1="15" x2="7" y2="17" />
+      <line x1="12" y1="15" x2="12" y2="17" />
+      <line x1="17" y1="15" x2="17" y2="17" />
+      <line x1="9.5" y1="19" x2="9.5" y2="21" />
+      <line x1="14.5" y1="19" x2="14.5" y2="21" />
+    </svg>
+  );
+}
+
+// Tuš kabine — kabina sa vratima
+export function ShowerCabinIcon(props: IconProps) {
+  return (
+    <svg {...svg(props)}>
+      <rect x="4" y="2" width="16" height="18" rx="1" />
+      <line x1="12" y1="2" x2="12" y2="20" />
+      <line x1="14.5" y1="9" x2="14.5" y2="13" />
+      <line x1="2" y1="22" x2="22" y2="22" />
+    </svg>
+  );
+}
+
+/** Ugrađene ikonice glavnih kategorija, dok se u panelu ne doda druga */
+export const CATEGORY_ICONS: Record<string, React.ComponentType<IconProps>> = {
+  "artikli-za-specijalne-namene": Accessibility,
+  "baterije": FaucetIcon,
+  "bojleri-i-oprema": BoilerIcon,
+  "galanterija": AccessoriesIcon,
+  "grejanje": TowelRadiatorIcon,
+  "kade-i-tus-kade": BathtubIcon,
+  "kuhinja": CookingPot,
+  "kupatilska-oprema": GrabBarIcon,
+  "kupatilski-namestaj": VanityCabinetIcon,
+  "materijali-za-plocice": PaintRoller,
+  "ogledala": OvalMirrorIcon,
+  "oprema-za-kupatilo": LaundryBasketIcon,
+  "plocice": TileIcon,
+  "program-za-javne-objekte": Wind,
+  "sanitarija": ToiletIcon,
+  "spa-program": Waves,
+  "tus-kabine-i-paravani": ShowerCabinIcon,
+  "tusevi": ShowerHeadIcon,
+  "vodokotlici-i-ugradni-elementi": FlushPlateIcon,
+  "vodovod-i-instalacije": Wrench,
+};

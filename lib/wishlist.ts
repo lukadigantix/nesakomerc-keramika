@@ -1,22 +1,32 @@
+import type { ApiProduct } from "./api";
+import { fixImageUrl, formatPrice } from "./utils";
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export interface SavedProduct {
   id: string;
   productId: string;
-  product: {
-    id: string;
-    name: string;
-    slug: string;
-    price: number;
-    salePrice?: number;
-    discountPercent?: number;
-    saleDiscountPercent?: number;
-    clearancePrice?: number;
-    clearanceDiscountPercent?: number;
-    stock: number;
-    inStock: boolean;
-    images: string[];
-    category?: { name: string; slug: string };
+  product: ApiProduct;
+}
+
+/** Podaci za ProductCard; cena i oznake kao u listama artikala */
+export function savedCard(p: ApiProduct) {
+  const special = p.clearancePrice ?? p.salePrice;
+  const discount = p.clearanceDiscountPercent || p.saleDiscountPercent;
+  return {
+    product: {
+      id: p.id,
+      name: p.name,
+      category: p.category?.name ?? "",
+      price: formatPrice(special ?? p.price),
+      originalPrice: special ? formatPrice(p.price) : undefined,
+      image: p.images?.[0] ? fixImageUrl(p.images[0]) : "/images/img4.avif",
+    },
+    href: `/proizvodi/${p.category?.slug ?? ""}/${p.slug}`,
+    badge: discount ? `−${discount}%` : undefined,
+    badges: p.badges?.map((b) => ({ ...b, badgeUrl: b.badgeUrl && fixImageUrl(b.badgeUrl) })),
+    stock: p.stock,
+    inStock: p.inStock,
+    contactOnly: p.contactOnly,
   };
 }
 

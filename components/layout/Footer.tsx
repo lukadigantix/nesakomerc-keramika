@@ -5,6 +5,7 @@ import Link from "next/link";
 import Wrapper from "@/components/layout/Wrapper";
 import NewsletterForm from "@/components/layout/NewsletterForm";
 import type { ApiFooterSettings, WorkingHoursDisplay } from "@/lib/api";
+import { richTextHtml, socialLink, telHref } from "@/lib/site-contact";
 
 interface FooterCategory {
   label: string;
@@ -30,14 +31,14 @@ export default function Footer({ categories, settings, workingHours }: { categor
   const s = settings ?? {} as ApiFooterSettings;
   const contact = { street: s.street ?? "", city: s.city ?? "", phone: s.phone ?? "", email: s.email ?? "", pib: s.pib ?? "", mb: s.mb ?? "" };
   const social = {
-    facebook: s.facebook && s.facebook !== "#" ? s.facebook : "",
-    instagram: s.instagram && s.instagram !== "#" ? s.instagram : "",
-    twitter: s.twitter && s.twitter !== "#" ? s.twitter : "",
-    tiktok: s.tiktok && s.tiktok !== "#" ? s.tiktok : "",
+    facebook: socialLink(s.facebook),
+    instagram: socialLink(s.instagram),
+    twitter: socialLink(s.twitter),
+    tiktok: socialLink(s.tiktok),
   };
   const description = s.description ?? "";
   return (
-    <footer className="bg-[#3d3d3d] text-white mt-auto">
+    <footer className="bg-[#18191b] text-white mt-auto">
       {/* Top bar — newsletter */}
       <div className="border-b border-white/15">
         <Wrapper>
@@ -69,14 +70,18 @@ export default function Footer({ categories, settings, workingHours }: { categor
                 className="h-20 w-auto"
               />
             </Link>
-            <p className="text-sm text-white/70 leading-relaxed">
-              {description || "Vaš specijalizovani salon za keramiku i opremu za kupatilo. Pronađite savršeno rešenje iz asortimana preko 5.000 proizvoda."}
-            </p>
+            {description && (
+              <div
+                className="text-sm text-white/70 leading-relaxed whitespace-pre-line [&_*+p]:mt-2 [&_h3]:font-semibold [&_h3]:text-white [&_*+h3]:mt-3 [&_strong]:text-white [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                dangerouslySetInnerHTML={{ __html: richTextHtml(description) }}
+              />
+            )}
 
             {/* Contact info */}
             <div className="flex flex-col gap-3 mt-2">
+              {contact.phone && (
               <a
-                href={contact.phone ? `tel:${contact.phone.replace(/\s/g, "")}` : "#"}
+                href={telHref(contact.phone)}
                 className="flex items-center gap-3 text-sm text-white/70 hover:text-white transition-colors duration-150 group"
               >
                 <span className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 group-hover:border-white/40 transition-colors duration-150 shrink-0">
@@ -84,10 +89,12 @@ export default function Footer({ categories, settings, workingHours }: { categor
                     <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 0 1-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 6.75Z" />
                   </svg>
                 </span>
-                {contact.phone || "+381 60 123 45 67"}
+                {contact.phone}
               </a>
+              )}
+              {contact.email && (
               <a
-                href={contact.email ? `mailto:${contact.email}` : "#"}
+                href={`mailto:${contact.email}`}
                 className="flex items-center gap-3 text-sm text-white/70 hover:text-white transition-colors duration-150 group"
               >
                 <span className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 group-hover:border-white/40 transition-colors duration-150 shrink-0">
@@ -95,8 +102,10 @@ export default function Footer({ categories, settings, workingHours }: { categor
                     <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
                   </svg>
                 </span>
-                {contact.email || "info@nesakomerc.rs"}
+                {contact.email}
               </a>
+              )}
+              {(contact.street || contact.city) && (
               <div className="flex items-center gap-3 text-sm text-white/70">
                 <span className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 shrink-0">
                   <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
@@ -105,9 +114,10 @@ export default function Footer({ categories, settings, workingHours }: { categor
                   </svg>
                 </span>
                 <span className="leading-relaxed">
-                  {contact.street && contact.city ? `${contact.street}, ${contact.city}` : contact.city || "35210 Svilajnac, Srbija"}
+                  {[contact.street, contact.city].filter(Boolean).join(", ")}
                 </span>
               </div>
+              )}
               {(contact.pib || contact.mb) && (
                 <div className="flex items-center gap-3 text-sm text-white/70">
                   <span className="flex items-center justify-center w-8 h-8 rounded-full border border-white/20 shrink-0">
@@ -124,31 +134,21 @@ export default function Footer({ categories, settings, workingHours }: { categor
             </div>
 
             {/* Working hours */}
-            <div className="border-t border-white/15 pt-5">
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/50 mb-3">
-                Radno vreme
-              </p>
-              <div className="flex flex-col gap-1.5 text-sm max-w-xs">
-                {workingHours.length > 0 ? workingHours.map((row, i) => (
-                  <div key={i} className="flex justify-between text-white/70">
-                    <span>{row.days}</span>
-                    <span className={row.isOpen ? "text-white font-medium" : "text-white/40 font-medium"}>{row.hours}</span>
-                  </div>
-                )) : (
-                  <>
-                    <div className="flex justify-between text-white/70">
-                      <span>Pon — Pet</span><span className="text-white font-medium">08:00 — 17:00</span>
+            {workingHours.length > 0 && (
+              <div className="border-t border-white/15 pt-5">
+                <p className="text-xs font-semibold uppercase tracking-widest text-white/50 mb-3">
+                  Radno vreme
+                </p>
+                <div className="flex flex-col gap-1.5 text-sm max-w-xs">
+                  {workingHours.map((row, i) => (
+                    <div key={i} className="flex justify-between text-white/70">
+                      <span>{row.days}</span>
+                      <span className={row.isOpen ? "text-white font-medium" : "text-white/40 font-medium"}>{row.hours}</span>
                     </div>
-                    <div className="flex justify-between text-white/70">
-                      <span>Subota</span><span className="text-white font-medium">09:00 — 14:00</span>
-                    </div>
-                    <div className="flex justify-between text-white/70">
-                      <span>Nedelja</span><span className="text-white/40 font-medium">Zatvoreno</span>
-                    </div>
-                  </>
-                )}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Categories — 2 cols */}

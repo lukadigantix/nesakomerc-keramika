@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, AlertCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -16,6 +16,8 @@ type Status = "idle" | "loading" | "success" | "error";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL;
 
+const noSubscribe = () => () => {};
+
 function fmtDate(iso: string) {
   try { return new Date(iso).toLocaleDateString("sr-RS", { day: "numeric", month: "long", year: "numeric" }); }
   catch { return iso; }
@@ -23,6 +25,8 @@ function fmtDate(iso: string) {
 
 export default function ReklamacijaForm() {
   const { token, user, loading: authLoading } = useAuth();
+  // Prvo iscrtavanje mora biti isto kao na serveru, koji ne zna da li je kupac prijavljen
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const router = useRouter();
   const [orders, setOrders] = useState<ApiOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -71,7 +75,7 @@ export default function ReklamacijaForm() {
     }
   };
 
-  if (authLoading) return null;
+  if (!hydrated || authLoading) return null;
 
   if (!user) {
     return (

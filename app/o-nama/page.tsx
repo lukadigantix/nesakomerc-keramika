@@ -56,7 +56,7 @@ export default function ONamaPage() {
             <div className="lg:col-span-6">
               <div className="relative w-full aspect-video overflow-hidden rounded-2xl bg-zinc-100">
                 <Image
-                  src="/images/img1.png"
+                  src="/images/img1.avif"
                   alt="Neša Komerc Keramika salon"
                   fill
                   className="object-cover"

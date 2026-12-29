@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import Wrapper from "@/components/layout/Wrapper";
 import { useCart } from "@/lib/cart";
-import { getShippingMethods, ApiShippingMethod } from "@/lib/shipping";
+import { useDelivery } from "@/lib/use-delivery";
+import PickupNote from "@/components/ui/PickupNote";
 
 function parsePrice(price: string): number {
   return parseInt(price.replace(/\D/g, ""), 10) || 0;
@@ -39,8 +40,7 @@ export default function KorpaPage() {
   const [couponLoading, setCouponLoading] = useState(false);
 
   const [mounted, setMounted] = useState(false);
-  const [shippingMethods, setShippingMethods] = useState<ApiShippingMethod[]>([]);
-  const [selectedShippingId, setSelectedShippingId] = useState<string | null>(null);
+  const { shippingMethods, selectedMethod, setSelectedShippingId, pickupItems, pickupOnly, unavailable } = useDelivery(items);
 
   useEffect(() => {
     setMounted(true);
@@ -58,16 +58,6 @@ export default function KorpaPage() {
       localStorage.removeItem("appliedCoupon");
     }
   }, [appliedCoupon, mounted]);
-
-  useEffect(() => {
-    getShippingMethods()
-      .then(({ data }) => {
-        const active = data.filter((m) => m.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
-        setShippingMethods(active);
-        if (active.length > 0) setSelectedShippingId(active[0].id);
-      })
-      .catch(() => {/* keep empty, graceful fallback */});
-  }, []);
 
   async function applyCoupon() {
     const code = couponInput.trim().toUpperCase();
@@ -113,7 +103,6 @@ export default function KorpaPage() {
       : Math.min(appliedCoupon.value, subtotal)
     : 0;
 
-  const selectedMethod = shippingMethods.find((m) => m.id === selectedShippingId) ?? null;
   const shippingPrice = selectedMethod
     ? (selectedMethod.type === "pickup" ? 0 : parsePriceStr(selectedMethod.price))
     : 0;
@@ -297,14 +286,15 @@ export default function KorpaPage() {
                 </div>
 
                 {/* Shipping method selector */}
-                {shippingMethods.length > 0 && (
+                {(shippingMethods.length > 0 || pickupOnly) && (
                   <div className="px-6 pb-4 border-t border-zinc-100 pt-4">
                     <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400 mb-3">Način dostave</p>
                     <div className="flex flex-col gap-2">
+                      <PickupNote pickupItems={pickupItems} items={items} unavailable={unavailable} />
                       {shippingMethods.map((method) => {
                         const price = method.type === "pickup" ? 0 : parsePriceStr(method.price);
                         const isFreeForOrder = method.type === "courier" && freeThreshold !== null && subtotal >= freeThreshold;
-                        const isSelected = selectedShippingId === method.id;
+                        const isSelected = selectedMethod?.id === method.id;
                         return (
                           <button
                             key={method.id}

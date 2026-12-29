@@ -7,8 +7,9 @@ import { useAuth } from "@/lib/auth";
 import { ArrowLeft, CheckCircle2, ShoppingBag, MapPin, User, Phone, Mail, FileText, Tag, X, CheckCircle, Truck, Package } from "lucide-react";
 import Wrapper from "@/components/layout/Wrapper";
 import { useCart } from "@/lib/cart";
-import { getShippingMethods, ApiShippingMethod } from "@/lib/shipping";
-import GeoAutocomplete, { GeoCity, GeoAddress } from "@/components/ui/GeoAutocomplete";
+import { useDelivery } from "@/lib/use-delivery";
+import PickupNote from "@/components/ui/PickupNote";
+import AddressFields from "@/components/ui/AddressFields";
 
 function parsePrice(price: string): number {
   return parseInt(price.replace(/\D/g, ""), 10) || 0;
@@ -33,20 +34,9 @@ export default function NaruciPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState<Partial<typeof form>>({});
-  const [shippingMethods, setShippingMethods] = useState<ApiShippingMethod[]>([]);
-  const [selectedShippingId, setSelectedShippingId] = useState<string | null>(null);
+  const { shippingMethods, selectedMethod, setSelectedShippingId, refreshDelivery, pickupItems, pickupOnly, unavailable } = useDelivery(items);
 
   useEffect(() => { setMounted(true); }, []);
-
-  useEffect(() => {
-    getShippingMethods()
-      .then(({ data }) => {
-        const active = data.filter((m) => m.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
-        setShippingMethods(active);
-        if (active.length > 0) setSelectedShippingId(active[0].id);
-      })
-      .catch(() => {});
-  }, []);
 
   // Pre-fill personal data when user is logged in
   useEffect(() => {
@@ -108,7 +98,6 @@ export default function NaruciPage() {
       ? Math.round(subtotal * appliedCoupon.value / 100)
       : Math.min(appliedCoupon.value, subtotal)
     : 0;
-  const selectedMethod = shippingMethods.find((m) => m.id === selectedShippingId) ?? null;
   const shippingPrice = selectedMethod
     ? selectedMethod.type === "pickup" ? 0 : Math.round(parseFloat(selectedMethod.price))
     : 0;
@@ -163,6 +152,7 @@ export default function NaruciPage() {
     if (!form.email.trim())   e.email   = "Obavezno polje";
     if (!form.telefon.trim()) e.telefon = "Obavezno polje";
     if (!form.adresa.trim())  e.adresa  = "Obavezno polje";
+    else if (selectedMethod?.type === "courier" && !/(\d|\bbb\b)/i.test(form.adresa)) e.adresa = "Upišite i kućni broj (ili bb)";
     if (!form.grad.trim())    e.grad    = "Obavezno polje";
     if (!form.ptt.trim())     e.ptt     = "Obavezno polje";
     if (pravnoLice) {
@@ -196,7 +186,9 @@ export default function NaruciPage() {
         shippingCountry: "Srbija",
         notes:           combinedNotes,
         couponCode:      appliedCoupon?.code || undefined,
-        shippingMethodId: selectedShippingId || undefined,
+        shippingMethodId: selectedMethod?.id,
+        // Bekend odbija ako je cena dostave u međuvremenu promenjena
+        expectedShippingCost: selectedMethod && freeThreshold === null ? shippingPrice : undefined,
         paymentMethod:   "cash_on_delivery",
         ...(pravnoLice && {
           companyName: form.nazivFirme,
@@ -230,6 +222,7 @@ export default function NaruciPage() {
       setSubmitted(true);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Greška. Pokušajte ponovo.");
+      refreshDelivery();
     } finally {
       setSubmitting(false);
     }
@@ -299,7 +292,7 @@ export default function NaruciPage() {
           </div>
           <h1 className="text-2xl sm:text-4xl font-bold text-white mb-2">Naručivanje</h1>
           <p className="text-sm" style={{ color: "rgba(255,255,255,0.7)" }}>
-            Unesite podatke za dostavu i potvrdite porudžbinu
+            Unesite podatke i potvrdite porudžbinu
           </p>
         </Wrapper>
       </div>
@@ -378,52 +371,31 @@ export default function NaruciPage() {
               <div className="bg-white rounded-2xl border border-zinc-100 shadow-sm p-6">
                 <div className="flex items-center gap-2 mb-5">
                   <MapPin size={16} strokeWidth={1.8} className="text-zinc-400" />
-                  <h2 className="text-sm font-bold text-zinc-900">Adresa za dostavu</h2>
+                  <h2 className="text-sm font-bold text-zinc-900">{selectedMethod?.type === "pickup" ? "Vaša adresa" : "Adresa za dostavu"}</h2>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field label="Grad" error={errors.grad}>
-                    <GeoAutocomplete
-                      type="city"
-                      value={form.grad}
-                      onChange={(v) => { setForm((f) => ({ ...f, grad: v })); setErrors((er) => ({ ...er, grad: undefined })); }}
-                      onSelect={(city: GeoCity) => setForm((f) => ({ ...f, grad: city.name, ptt: city.postcode ?? f.ptt }))}
-                      placeholder="Beograd"
-                      error={errors.grad}
-                    />
-                  </Field>
-                  <Field label="Poštanski broj" error={errors.ptt}>
-                    <input type="text" value={form.ptt} onChange={set("ptt")} placeholder="11000"
-                      className={inputCls(errors.ptt)} />
-                  </Field>
-                  <Field label="Ulica i broj" error={errors.adresa} className="sm:col-span-2">
-                    <GeoAutocomplete
-                      type="address"
-                      value={form.adresa}
-                      onChange={(v) => { setForm((f) => ({ ...f, adresa: v })); setErrors((er) => ({ ...er, adresa: undefined })); }}
-                      onSelect={(addr: GeoAddress) => {
-                        const street = [addr.road, addr.houseNumber].filter(Boolean).join(" ");
-                        setForm((f) => ({ ...f, adresa: street || addr.displayName, ptt: addr.postcode ?? f.ptt }));
-                      }}
-                      cityFilter={form.grad}
-                      placeholder="Vojvode Putnika 22"
-                      error={errors.adresa}
-                    />
-                  </Field>
-                </div>
+                <AddressFields
+                  value={{ address: form.adresa, city: form.grad, zipCode: form.ptt }}
+                  onChange={(v) => {
+                    setForm((f) => ({ ...f, adresa: v.address, grad: v.city, ptt: v.zipCode }));
+                    setErrors((er) => ({ ...er, adresa: undefined, grad: undefined, ptt: undefined }));
+                  }}
+                  errors={{ address: errors.adresa, city: errors.grad, zipCode: errors.ptt }}
+                />
               </div>
 
               {/* Shipping method */}
-              {shippingMethods.length > 0 && (
+              {(shippingMethods.length > 0 || pickupOnly) && (
                 <div className="bg-white rounded-2xl border border-zinc-100 shadow-sm p-6">
                   <div className="flex items-center gap-2 mb-5">
                     <Truck size={16} strokeWidth={1.8} className="text-zinc-400" />
                     <h2 className="text-sm font-bold text-zinc-900">Način dostave</h2>
                   </div>
                   <div className="flex flex-col gap-3">
+                    <PickupNote pickupItems={pickupItems} items={items} unavailable={unavailable} />
                     {shippingMethods.map((m) => {
                       const price = m.type === "pickup" ? 0 : Math.round(parseFloat(m.price));
                       const isFree = m.type === "courier" && freeThreshold !== null && subtotal >= freeThreshold;
-                      const isSelected = selectedShippingId === m.id;
+                      const isSelected = selectedMethod?.id === m.id;
                       return (
                         <button
                           key={m.id}
@@ -476,7 +448,7 @@ export default function NaruciPage() {
               )}
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || unavailable}
                 className="lg:hidden flex items-center justify-center gap-2 w-full h-12 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
                 style={{ background: "linear-gradient(to right, #e11d1b, #f97316)" }}
               >
@@ -585,7 +557,7 @@ export default function NaruciPage() {
                 type="submit"
                 form="checkout-form"
                 onClick={handleSubmit as React.MouseEventHandler}
-                disabled={submitting}
+                disabled={submitting || unavailable}
                 className="hidden lg:flex items-center justify-center gap-2 w-full h-12 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
                 style={{ background: "linear-gradient(to right, #e11d1b, #f97316)" }}
               >

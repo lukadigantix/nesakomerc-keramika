@@ -30,6 +30,8 @@ export interface ApiListResponse<T> {
 
 export interface ApiCategory {
   id: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   name: string;
   slug: string;
   description: string | null;
@@ -46,6 +48,8 @@ export interface ApiCategory {
 
 export interface ApiProductBrand {
   id: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   name: string;
   slug: string;
   description: string | null;
@@ -71,8 +75,16 @@ export interface ApiProductSpec {
   value: string;
 }
 
+export interface ApiBadge {
+  code: string;
+  name: string;
+  badgeUrl: string | null;
+}
+
 export interface ApiProduct {
   id: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   name: string;
   slug: string;
   shortDescription: string | null;
@@ -99,6 +111,16 @@ export interface ApiProduct {
   images: string[];
   isActive: boolean;
   isFeatured: boolean;
+  /** stikeri na kartici; stari bekend ih ne šalje */
+  badges?: ApiBadge[];
+  /** lager dobavljača je isključen: ne poručuje se, kupac se javlja prodavnici */
+  contactOnly?: boolean;
+  /** samo lično preuzimanje, po kategoriji; šalje se samo uz pojedinačan artikal */
+  pickupOnly?: boolean;
+  /** rok isporuke iz panela; šalje se samo uz pojedinačan artikal, stari bekend ga ne šalje */
+  deliveryTime?: string;
+  /** cena transporta po komadu; null = nema je, pa se artikal samo preuzima; stari bekend je ne šalje */
+  shippingPrice?: number | null;
   categoryId: string;
   createdAt: string;
   updatedAt: string;
@@ -108,7 +130,7 @@ export interface ApiProduct {
 
 // ─── Query params for GET /products ──────────────────────────────────────────
 
-// ─── Attributes ───────────────────────────────────────────────────────────────
+// ─── Filteri iz informacija artikla (lib/spec-filters.ts) ─────────────────────
 
 export interface ApiAttributeValue {
   id: string;
@@ -127,8 +149,7 @@ export interface ApiAttribute {
 
 export interface ProductsQuery {
   categoryId?: string;
-  attributeValueIds?: string[];
-  brandIds?: string[];
+  brandId?: string;
   minPrice?: number;
   maxPrice?: number;
   material?: string;
@@ -149,7 +170,11 @@ import { fixImageUrl } from "./utils";
 export { fixImageUrl };
 
 function fixProduct(p: ApiProduct): ApiProduct {
-  return { ...p, images: p.images.map(fixImageUrl) };
+  return {
+    ...p,
+    images: p.images.map(fixImageUrl),
+    badges: p.badges?.map((b) => ({ ...b, badgeUrl: b.badgeUrl && fixImageUrl(b.badgeUrl) })),
+  };
 }
 
 function fixProducts<T extends ApiListResponse<ApiProduct>>(res: T): T {
@@ -178,12 +203,7 @@ export async function getProducts(
 ): Promise<ApiListResponse<ApiProduct>> {
   const params = new URLSearchParams();
   if (query.categoryId) params.set("categoryId", query.categoryId);
-  if (query.attributeValueIds?.length) {
-    query.attributeValueIds.forEach((id) => params.append("attributeValueIds", id));
-  }
-  if (query.brandIds?.length) {
-    query.brandIds.forEach((id) => params.append("brandIds", id));
-  }
+  if (query.brandId) params.set("brandId", query.brandId);
   if (query.minPrice !== undefined) params.set("minPrice", String(query.minPrice));
   if (query.maxPrice !== undefined) params.set("maxPrice", String(query.maxPrice));
   if (query.material) params.set("material", query.material);
@@ -216,7 +236,6 @@ export interface OnSaleQuery {
   brandId?: string;
   minPrice?: number;
   maxPrice?: number;
-  attributeValueIds?: string[];
   search?: string;
   sortBy?: "discount" | "ending_soon" | "price_asc" | "price_desc" | "newest";
   page?: number;
@@ -229,7 +248,6 @@ export async function getOnSaleProducts(query: OnSaleQuery = {}): Promise<ApiLis
   if (query.brandId) params.set("brandId", query.brandId);
   if (query.minPrice !== undefined) params.set("minPrice", String(query.minPrice));
   if (query.maxPrice !== undefined) params.set("maxPrice", String(query.maxPrice));
-  if (query.attributeValueIds?.length) params.set("attributeValueIds", query.attributeValueIds.join(","));
   if (query.search) params.set("search", query.search);
   if (query.sortBy) params.set("sortBy", query.sortBy);
   if (query.page) params.set("page", String(query.page));
@@ -242,7 +260,6 @@ export async function getOnSaleProducts(query: OnSaleQuery = {}): Promise<ApiLis
 export interface ApiOnSaleFilters {
   brands: { id: string; name: string }[];
   priceRange: { min: number; max: number };
-  attributes: ApiAttribute[];
 }
 
 export async function getOnSaleFilters(): Promise<ApiOnSaleFilters> {
@@ -254,7 +271,6 @@ export interface ClearanceQuery {
   brandId?: string;
   minPrice?: number;
   maxPrice?: number;
-  attributeValueIds?: string[];
   search?: string;
   sortBy?: "price_asc" | "price_desc" | "newest";
   page?: number;
@@ -267,7 +283,6 @@ export async function getClearanceProducts(query: ClearanceQuery = {}): Promise<
   if (query.brandId) params.set("brandId", query.brandId);
   if (query.minPrice !== undefined) params.set("minPrice", String(query.minPrice));
   if (query.maxPrice !== undefined) params.set("maxPrice", String(query.maxPrice));
-  if (query.attributeValueIds?.length) params.set("attributeValueIds", query.attributeValueIds.join(","));
   if (query.search) params.set("search", query.search);
   if (query.sortBy) params.set("sortBy", query.sortBy);
   if (query.page) params.set("page", String(query.page));
@@ -285,6 +300,20 @@ export async function getClearanceFilters(): Promise<ApiOnSaleFilters> {
 
 export async function getCategories(): Promise<ApiListResponse<ApiCategory>> {
   return apiFetch<ApiListResponse<ApiCategory>>("/categories", { cache: "no-store" });
+}
+
+/** Broj artikala po slug-u kategorije (za meni) */
+export async function getCategoryCounts(): Promise<Record<string, number>> {
+  "use cache";
+  try {
+    const { data } = await apiFetch<ApiResponse<Record<string, number>>>("/categories/counts");
+    cacheLife("hours");
+    return data;
+  } catch {
+    // Greška izbačena iz keša ruši build; ovako meni radi i sa bekendom koji ovo još nema, a uskoro pokušava ponovo
+    cacheLife("minutes");
+    return {};
+  }
 }
 
 export async function getCategoryTree(): Promise<ApiListResponse<ApiCategory>> {
@@ -309,6 +338,28 @@ export async function getActiveBrands(): Promise<ApiListResponse<ApiProductBrand
   return { ...res, data: res.data.map(fixBrand) };
 }
 
+/** Bez keša: nova adresa i SEO tekst brenda važe odmah. */
+export async function getBrandBySlug(slug: string): Promise<ApiProductBrand | undefined> {
+  const res = await apiFetch<ApiListResponse<ApiProductBrand>>("/brands/active", { cache: "no-store" });
+  const brand = res.data.find((b) => b.slug === slug);
+  return brand && fixBrand(brand);
+}
+
+// ─── Mapa sajta ───────────────────────────────────────────────────────────────
+
+export interface ApiSitemapPage {
+  path: string;
+  updatedAt: string;
+  type: "product" | "category" | "brand";
+}
+
+export async function getSitemapPages(): Promise<ApiSitemapPage[]> {
+  "use cache";
+  cacheLife("hours");
+
+  return (await apiFetch<ApiResponse<ApiSitemapPage[]>>("/seo/sitemap")).data;
+}
+
 // ─── Footer settings ──────────────────────────────────────────────────────────
 
 export interface ApiFooterSettings {
@@ -325,6 +376,17 @@ export interface ApiFooterSettings {
   mb: string;
 }
 
+/** Istaknuti artikal na slajdu; bekend šalje samo onaj koji može da se kupi */
+export interface ApiSlideProduct {
+  id: string;
+  name: string;
+  slug: string;
+  categorySlug: string;
+  image: string | null;
+  price: number;
+  oldPrice: number | null;
+}
+
 export interface ApiSlide {
   id: string;
   imageUrl: string;
@@ -332,8 +394,33 @@ export interface ApiSlide {
   subtitle: string | null;
   buttonText: string | null;
   buttonUrl: string | null;
+  // Izgled; nema ga dok bekend nije nadograđen
+  logoUrl?: string | null;
+  badgeText?: string | null;
+  kicker?: string | null;
+  kickerFont?: string | null;
+  titleFont?: string | null;
+  subtitleFont?: string | null;
+  fadeColor?: string | null;
+  fadeOpacity?: number | null;
+  buttonColor?: string | null;
+  buttonTextColor?: string | null;
+  secondaryButtonText?: string | null;
+  secondaryButtonUrl?: string | null;
+  label?: string | null;
+  imageAlt?: string | null;
+  imagePosition?: string | null;
+  product?: ApiSlideProduct | null;
+  hideProductOnMobile?: boolean;
   sortOrder: number;
   isActive: boolean;
+}
+
+export interface ApiAdBanner {
+  id: string;
+  title: string | null;
+  imageUrl: string;
+  linkUrl: string | null;
 }
 
 export async function getFooterSettings(): Promise<ApiResponse<ApiFooterSettings>> {
@@ -344,7 +431,15 @@ export async function getFooterSettings(): Promise<ApiResponse<ApiFooterSettings
 }
 
 export async function getSlider(): Promise<ApiListResponse<ApiSlide>> {
-  return apiFetch<ApiListResponse<ApiSlide>>("/slider", { cache: "no-store" });
+  const res = await apiFetch<ApiListResponse<ApiSlide>>("/slider", { cache: "no-store" });
+  return {
+    ...res,
+    data: res.data.map((s) => ({ ...s, product: s.product && { ...s.product, image: s.product.image && fixImageUrl(s.product.image) } })),
+  };
+}
+
+export async function getAdBanners(): Promise<ApiListResponse<ApiAdBanner>> {
+  return apiFetch<ApiListResponse<ApiAdBanner>>("/ad-banners", { cache: "no-store" });
 }
 
 export interface WorkingHoursDisplay {
@@ -354,6 +449,20 @@ export interface WorkingHoursDisplay {
   note: string | null;
 }
 
+export interface WorkingHoursDay {
+  dayOfWeek: number; // 1 = ponedeljak
+  isOpen: boolean;
+  openTime: string | null;
+  closeTime: string | null;
+}
+
+export async function getWorkingHours(): Promise<ApiListResponse<WorkingHoursDay>> {
+  "use cache";
+  cacheLife("hours");
+
+  return apiFetch<ApiListResponse<WorkingHoursDay>>("/working-hours");
+}
+
 export async function getWorkingHoursDisplay(): Promise<ApiListResponse<WorkingHoursDisplay>> {
   "use cache";
   cacheLife("hours");
@@ -361,8 +470,25 @@ export async function getWorkingHoursDisplay(): Promise<ApiListResponse<WorkingH
   return apiFetch<ApiListResponse<WorkingHoursDisplay>>("/working-hours/display");
 }
 
-// ─── Attributes ───────────────────────────────────────────────────────────────
+/** Iznos preko kog je dostava besplatna, ako je zadat u panelu (Dostava) */
+export async function getFreeShippingAbove(): Promise<number | null> {
+  "use cache";
+  cacheLife("hours");
 
-export async function getAttributes(): Promise<ApiListResponse<ApiAttribute>> {
-  return apiFetch<ApiListResponse<ApiAttribute>>("/attributes", { cache: "no-store" });
+  const { data } = await apiFetch<ApiListResponse<{ type: string; freeAbove: string | null }>>("/shipping-methods");
+  const limits = data.filter((m) => m.type === "courier").map((m) => Number(m.freeAbove)).filter((n) => n > 0);
+  return limits.length ? Math.min(...limits) : null;
+}
+
+/** Opšti rokovi isporuke iz panela (Rok isporuke); null = bekend ih ne šalje */
+export async function getDeliveryTimes(): Promise<{ inStockText: string; outOfStockText: string } | null> {
+  "use cache";
+  cacheLife("minutes");
+
+  // Greška iz keširane funkcije bi prekinula izgradnju sajta
+  try {
+    return (await apiFetch<ApiResponse<{ inStockText: string; outOfStockText: string }>>("/delivery-times/public")).data;
+  } catch {
+    return null;
+  }
 }

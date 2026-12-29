@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ShoppingCart, Check, Heart } from "lucide-react";
+import { ShoppingCart, Check, MessageCircle } from "lucide-react";
 import { useCart } from "@/lib/cart";
+import { contactHref } from "@/lib/site-contact";
 import WishlistButton from "@/components/ui/WishlistButton";
 
 export interface VariantProduct {
@@ -56,16 +57,17 @@ interface Props {
   variantProducts?: VariantProduct[];
   stock?: number;
   inStock?: boolean;
+  contactOnly?: boolean;
   productId?: string;
 }
 
-export default function QuantitySelector({ product, variantProducts, stock, inStock, productId }: Props) {
+export default function QuantitySelector({ product, variantProducts, stock, inStock, contactOnly, productId }: Props) {
   const { addItem } = useCart();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
 
   // inStock takes priority; fallback to stock > 0 if inStock not provided
-  const canOrder = inStock !== undefined ? inStock : (stock === undefined || stock > 0);
+  const canOrder = !contactOnly && (inStock !== undefined ? inStock : (stock === undefined || stock > 0));
 
   function handleAdd() {
     for (let i = 0; i < qty; i++) {
@@ -143,8 +145,8 @@ export default function QuantitySelector({ product, variantProducts, stock, inSt
 
       {/* Quantity + Add to cart */}
       <div className="flex items-center gap-3">
-        {/* Stepper */}
-        <div className="flex items-center border border-zinc-200 rounded-full overflow-hidden">
+        {/* Bez poručivanja nema ni količine */}
+        {canOrder && <div className="flex items-center border border-zinc-200 rounded-full overflow-hidden">
           <button
             onClick={() => setQty((q) => Math.max(1, q - 1))}
             className="w-11 h-11 flex items-center justify-center text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50 transition-colors duration-150 text-lg font-light select-none cursor-pointer"
@@ -162,24 +164,26 @@ export default function QuantitySelector({ product, variantProducts, stock, inSt
           >
             +
           </button>
-        </div>
+        </div>}
 
         {/* Add to cart */}
-        <button
+        {!canOrder ? (
+          <Link
+            href={contactHref(product.name, product.sku)}
+            className="flex-1 h-11 flex items-center justify-center gap-2 rounded-full bg-zinc-900 text-white text-sm font-semibold transition-colors duration-200 hover:bg-zinc-700"
+          >
+            <MessageCircle size={16} strokeWidth={2} />
+            Kontaktirajte nas
+          </Link>
+        ) : <button
           onClick={handleAdd}
-          disabled={!canOrder}
-          className="flex-1 h-11 flex items-center justify-center gap-2 rounded-full text-white text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          style={{ backgroundColor: added ? "#16a34a" : !canOrder ? "#a1a1aa" : "#e11d1b" }}
+          className="flex-1 h-11 flex items-center justify-center gap-2 rounded-full text-white text-sm font-semibold transition-all duration-200"
+          style={{ backgroundColor: added ? "#16a34a" : "#e11d1b" }}
         >
           {added ? (
             <>
               <Check size={16} strokeWidth={2.5} />
               Dodato!
-            </>
-          ) : !canOrder ? (
-            <>
-              <ShoppingCart size={16} strokeWidth={2} />
-              Nema na lageru
             </>
           ) : (
             <>
@@ -187,7 +191,7 @@ export default function QuantitySelector({ product, variantProducts, stock, inSt
               Dodaj u korpu
             </>
           )}
-        </button>
+        </button>}
 
         {/* Wishlist */}
         {productId && (
